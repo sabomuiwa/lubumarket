@@ -350,6 +350,13 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fc=n=>Number(n).toLocaleString('fr-FR')+' FC';
 const DEFAULT_SLOTS=[{id:'matin',start:'10:00',end:'12:00',max:10,cutoff:'08:00'},{id:'apres-midi',start:'16:00',end:'18:00',max:10,cutoff:'14:00'}];
+const DEFAULT_NEIGHBORHOODS=[
+  {id:'ruashi',name:'Ruashi',fee:null,eta:''},
+  {id:'belaire',name:'Belaire',fee:null,eta:''},
+  {id:'golf-faustin',name:'Golf Faustin',fee:null,eta:''},
+  {id:'karavia',name:'Karavia',fee:null,eta:''},
+  {id:'craa',name:'CRAA',fee:null,eta:''}
+];
 const WEEKDAYS=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const DEFAULT_OPENING_HOURS=Object.fromEntries(WEEKDAYS.map((_,day)=>[day,{enabled:true,open:'08:00',close:'20:00'}]));
 const FILTER_DEFAULTS={minPrice:'',maxPrice:'',condition:'',availability:'',brand:'',color:'',size:'',seller:''};
@@ -840,7 +847,10 @@ function listenToPublicStore(){
     if(isOwner)migrateLegacyShopPrivacy(data).catch(error=>{console.error('Migration des paramètres privés impossible.',error);showOperationError('Protection des paramètres','Les données de paiement ou de livraison n’ont pas été déplacées.')});
   },error=>{console.error('Impossible de charger les paramètres publics de la boutique.',error);shopSettingsReady=true;setNotice('Les informations de la boutique sont momentanément indisponibles.',true)}));
   unsub.push(onSnapshot(collection(db,'zones'),snapshot=>{
-    shop.neighborhoods=snapshot.docs.map(item=>{const data=item.data();return {id:item.id,name:data.name||'',fee:Number(data.fee||0),eta:data.eta||''}});
+    const configured=snapshot.docs.map(item=>{const data=item.data();return {id:item.id,name:data.name||'',fee:Number.isInteger(data.fee)&&data.fee>=0?data.fee:null,eta:typeof data.eta==='string'?data.eta:''}});
+    const byId=new Map(configured.map(item=>[item.id,item]));
+    DEFAULT_NEIGHBORHOODS.forEach(item=>{if(!byId.has(item.id))byId.set(item.id,{...item})});
+    shop.neighborhoods=[...byId.values()];
     zonesLoaded=true;renderSlotChoices();renderAdminOrders();renderFilterControls();if($('#ov').querySelector('#shop-settings-form'))renderAdminSettings();maybeShowWelcome();resumePendingCheckout();
     if(isOwner)migrateLegacyZoneCosts(snapshot.docs).catch(error=>{console.error('Migration des coûts de quartier impossible.',error);showOperationError('Protection des tarifs','Les anciens coûts coursier n’ont pas pu être déplacés.')});
   },error=>{console.error('Impossible de charger les quartiers publics.',error);zonesLoaded=true;setNotice('Les quartiers de livraison ne peuvent pas être chargés.',true)}));
@@ -1045,7 +1055,10 @@ async function exportStoreData(){
 function selectedDeliveryFee(){
   if($('#delivery-type')?.value!=='livraison')return 0;
   const area=shop.neighborhoods.find(item=>item.id===$('#delivery-area')?.value);
-  return Number(area?.fee||0);
+  return deliveryAreaConfigured(area)?Number(area.fee):0;
+}
+function deliveryAreaConfigured(area){
+  return Number.isInteger(area?.fee)&&area.fee>=0&&typeof area.eta==='string'&&area.eta.trim().length>0;
 }
 function currentCheckoutTotal(){
   const subtotal=cartSubtotal(),delivery=selectedDeliveryFee(),discount=cartPromo?cartPromo.discount:0;
@@ -1071,7 +1084,8 @@ function updateCheckoutSummary(){
   if(landmarkField)landmarkField.required=isDelivery;
   if(slotField)slotField.required=isDelivery;
   if(areaField&&isDelivery){
-    const fee=selectedDeliveryFee();const feeLabel=$('#delivery-fee-label');if(feeLabel)feeLabel.textContent=areaField.value?`Frais de livraison : ${fc(fee)}`:'Choisissez votre quartier pour voir les frais.';
+    const area=shop.neighborhoods.find(item=>item.id===areaField.value),fee=selectedDeliveryFee(),feeLabel=$('#delivery-fee-label');
+    if(feeLabel)feeLabel.textContent=deliveryAreaConfigured(area)?`Frais de livraison : ${fc(fee)} · Délai estimé : ${area.eta}`:areaField.value?'Les frais et le délai de ce quartier doivent être configurés par le gérant.':'Choisissez votre quartier pour voir les frais.';
   }
   renderSlotChoices();
 }
@@ -1099,7 +1113,7 @@ function cartView(){
     const p=P.find(item=>item.id===productId),variant=variantEntries(p).find(item=>item.id===variantId),label=[variant?.size,variant?.color].filter(Boolean).join(' · '),unit=Number(p.promoFc)>0&&p.promoEndsAt&&Number(p.promoEndsAt)>Date.now()?Number(p.promoFc):Number(p.fc),available=availableQuantity(productId,variantId),image=p.imgs?.[0];
     return `<article class="cart-line"><div class="cart-line-image">${image?`<img src="${esc(image)}" alt="">`:''}</div><div class="cart-line-copy"><strong>${esc(p.name)}</strong>${label?`<small>${esc(label)}</small>`:''}<small>${fc(unit)} · ${fc(unit*Number(qty))}</small><button class="cart-line-remove" type="button" data-cart-remove="${esc(key)}">Retirer</button></div><div class="qty-controls"><button type="button" data-cart-id="${esc(productId)}" data-variant-id="${esc(variantId)}" data-delta="-1" aria-label="Retirer un ${esc(p.name)}">−</button><span>${Number(qty)}</span><button type="button" data-cart-id="${esc(productId)}" data-variant-id="${esc(variantId)}" data-delta="1" aria-label="Ajouter un ${esc(p.name)}"${Number(qty)>=available?' disabled':''}>+</button></div></article>`;
   }).join('');
-  const dates=dateChoices(),areas=shop.neighborhoods||[],phone=userProfile.phone||U?.phoneNumber||'',today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Kinshasa'}).format(new Date()),campusAvailable=!!(shop.dropCampus?.freeDelivery&&shop.dropCampus?.location&&shop.dropCampus?.date>=today),savedAddress=(userProfile.addresses||[])[0],profileArea=areas.find(item=>item.id===userProfile.neighborhood||item.name===userProfile.neighborhoodName||item.name===savedAddress?.neighborhood),campusTarget=shop.dropCampus?.university||shop.dropCampus?.location||'',campusMatch=!!(userProfile.university&&campusTarget&&userProfile.university.trim().toLocaleLowerCase('fr')===campusTarget.trim().toLocaleLowerCase('fr')),defaultDeliveryType=campusAvailable&&campusMatch?'campus':profileArea?'livraison':'retrait';
+  const dates=dateChoices(),areas=shop.neighborhoods||[],phone=userProfile.phone||U?.phoneNumber||'',today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Kinshasa'}).format(new Date()),campusAvailable=!!(shop.dropCampus?.freeDelivery&&shop.dropCampus?.location&&shop.dropCampus?.date>=today),savedAddress=(userProfile.addresses||[])[0],profileArea=areas.find(item=>deliveryAreaConfigured(item)&&(item.id===userProfile.neighborhood||item.name===userProfile.neighborhoodName||item.name===savedAddress?.neighborhood)),campusTarget=shop.dropCampus?.university||shop.dropCampus?.location||'',campusMatch=!!(userProfile.university&&campusTarget&&userProfile.university.trim().toLocaleLowerCase('fr')===campusTarget.trim().toLocaleLowerCase('fr')),defaultDeliveryType=campusAvailable&&campusMatch?'campus':profileArea?'livraison':'retrait';
   const header=cartStep==='checkout'
     ?`<div class="cart-sheet-header"><button class="cart-back" type="button" data-cart-back aria-label="Retour au panier">←</button><button class="x" type="button" data-close aria-label="Fermer">✕</button><h2 id="cart-title">Finaliser la commande</h2></div>`
     :`<div class="cart-sheet-header"><button class="x" type="button" data-close aria-label="Fermer">✕</button><h2 id="cart-title">Votre panier (${cartQuantity()})</h2></div>`;
@@ -1113,7 +1127,7 @@ function cartView(){
   ov(`<section class="sheet cart-sheet" role="dialog" aria-modal="true" aria-labelledby="cart-title">${header}<div class="cart-scroll"><p class="offline-draft" id="offline-draft-status" hidden></p><form id="checkout-form" class="cart-checkout-form"><input type="hidden" name="orderNote" value="${esc(cartOrderNote)}"><div class="pd">
 <label for="customer-phone">Téléphone WhatsApp</label><input id="customer-phone" name="phone" type="tel" autocomplete="tel" value="${esc(phone)}" placeholder="+243…" required>
 <label for="delivery-type">Mode de réception</label><select id="delivery-type" name="deliveryType"><option value="retrait"${defaultDeliveryType==='retrait'?' selected':''}>Retrait gratuit au point relais</option><option value="livraison"${defaultDeliveryType==='livraison'?' selected':''}>Livraison</option>${campusAvailable?`<option value="campus"${defaultDeliveryType==='campus'?' selected':''}>Drop Campus · ${esc(shop.dropCampus.date)} · gratuit</option>`:''}</select><p class="mu" id="pickup-point">${esc(shop.pickupPoint||'Le point relais sera confirmé par la boutique.')}${shop.dropCampus?.location?` · Drop Campus : ${esc(shop.dropCampus.location)}, ${esc(shop.dropCampus.date)} ${esc(shop.dropCampus.hours||'')}${shop.dropCampus.freeDelivery?' · livraison gratuite':''}`:''}</p>${shop.orderInstructions?`<p class="mu">${esc(shop.orderInstructions)}</p>`:''}
-<div id="delivery-fields" hidden><label for="delivery-area">Quartier</label><select id="delivery-area" name="area"><option value="">Choisir un quartier</option>${areas.map(item=>`<option value="${esc(item.id)}"${profileArea?.id===item.id?' selected':''}>${esc(item.name)} — ${fc(item.fee)}</option>`).join('')}</select><p class="mu" id="delivery-fee-label">Choisissez votre quartier pour voir les frais.</p>
+<div id="delivery-fields" hidden><label for="delivery-area">Quartier</label><select id="delivery-area" name="area"><option value="">Choisir un quartier</option>${areas.map(item=>{const configured=deliveryAreaConfigured(item);return `<option value="${esc(item.id)}"${profileArea?.id===item.id?' selected':''}${configured?'':' disabled'}>${esc(item.name)} — ${configured?`${fc(item.fee)} · ${esc(item.eta)}`:'Frais et délai à configurer'}</option>`}).join('')}</select><p class="mu" id="delivery-fee-label">Choisissez votre quartier pour voir les frais.</p>
 <label for="delivery-address">Adresse de livraison</label><input id="delivery-address" name="address" autocomplete="street-address" value="${esc(savedAddress?.address||'')}" placeholder="Avenue et numéro">
 <label for="delivery-landmark">Point de repère</label><input id="delivery-landmark" name="landmark" value="${esc(savedAddress?.landmark||'')}" placeholder="Ex. près de…">
 <label for="delivery-map">Lien Google Maps (facultatif)</label><div style="display:flex;gap:8px"><input id="delivery-map" name="mapUrl" type="url" placeholder="https://maps.google.com/…"><button class="mini" type="button" id="share-location">Partager ma position</button></div>
@@ -1275,7 +1289,7 @@ function renderAdminSettings(){
   if(form.elements.mpesa)form.elements.mpesa.value=paymentPrivate.paymentNumbers?.mpesa||'';
   if(form.elements.orange)form.elements.orange.value=paymentPrivate.paymentNumbers?.orange||'';
   if(form.elements.pickupPoints&&pickupPoints.length)form.elements.pickupPoints.value=pickupPoints.map(item=>`${item.name}|${item.address}`).join('\n');
-  if(form.elements.neighborhoods)form.elements.neighborhoods.value=(shop.neighborhoods||[]).map(item=>`${item.id}|${item.name}|${privateDelivery.courierCosts?.[item.id]||item.courierCost||0}|${item.fee}|${item.eta||''}`).join('\n');
+  if(form.elements.neighborhoods)form.elements.neighborhoods.value=(shop.neighborhoods||[]).map(item=>{const cost=privateDelivery.courierCosts?.[item.id]??item.courierCost,fee=Number.isInteger(item.fee)&&item.fee>=0?item.fee:'',courierCost=Number.isInteger(cost)&&cost>=0?cost:'';return `${item.id}|${item.name}|${courierCost}|${fee}|${item.eta||''}`}).join('\n');
   if(form.elements.slots)form.elements.slots.value=(configuredSlots.length?configuredSlots:shop.slots||DEFAULT_SLOTS).map(item=>`${item.id}|${item.start}|${item.end}|${item.max}|${item.cutoff}`).join('\n');
   if(form.elements.campusLocation)form.elements.campusLocation.value=shop.dropCampus?.location||'';
   if(form.elements.campusUniversity)form.elements.campusUniversity.value=shop.dropCampus?.university||'';
@@ -1428,7 +1442,7 @@ function submitGuestCheckout(event){
   if(!items.length||items.some(item=>!Number.isInteger(item.qty)||item.qty<1)){showOperationError('Validation du panier','Votre panier est vide ou contient une quantité invalide.');return}
   if(items.length>10){showOperationError('Validation de commande','Une commande peut contenir au maximum 10 articles ou variantes distincts.');return}
   const area=deliveryType==='livraison'?shop.neighborhoods.find(item=>item.id===fd.get('area')):null;
-  if(deliveryType==='livraison'&&(!area||!String(fd.get('address')||'').trim()||!String(fd.get('landmark')||'').trim())){showOperationError('Validation de la livraison','Indiquez le quartier, l’adresse et un point de repère.');return}
+  if(deliveryType==='livraison'&&(!area||!deliveryAreaConfigured(area)||!String(fd.get('address')||'').trim()||!String(fd.get('landmark')||'').trim())){showOperationError('Validation de la livraison','Choisissez un quartier configuré et indiquez l’adresse ainsi qu’un point de repère.');return}
   if(deliveryType==='campus'&&(!shop.dropCampus?.freeDelivery||!shop.dropCampus?.location||shop.dropCampus.date<new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Kinshasa'}).format(new Date()))){showOperationError('Validation du Drop Campus','Le Drop Campus n’est pas disponible.');return}
   const mapUrl=String(fd.get('mapUrl')||'').trim();
   if(mapUrl){try{if(new URL(mapUrl).protocol!=='https:')throw new Error()}catch{showOperationError('Validation de la position','Le lien de position doit être une adresse HTTPS valide.');return}}
@@ -1463,7 +1477,7 @@ async function submitCheckout(event){
   if(cartItems.length>10){showOperationError('Validation de commande','Une commande peut contenir au maximum 10 articles ou variantes distincts.');return}
   for(const item of cartItems)if(item.qty>availableQuantity(item.productId,item.variantId)){showOperationError('Vérification du stock',`Le stock de ${item.name} vient de changer. Mettez votre panier à jour.`);showCart('cart');return}
   const area=deliveryType==='livraison'?shop.neighborhoods.find(item=>item.id===fd.get('area')):null;
-  if(deliveryType==='livraison'&&(!area||!fd.get('address')||!fd.get('landmark'))){showOperationError('Validation de la livraison','Indiquez le quartier, l’adresse et un point de repère.');return}
+  if(deliveryType==='livraison'&&(!area||!deliveryAreaConfigured(area)||!fd.get('address')||!fd.get('landmark'))){showOperationError('Validation de la livraison','Choisissez un quartier configuré et indiquez l’adresse ainsi qu’un point de repère.');return}
   if(deliveryType==='campus'&&(!shop.dropCampus?.freeDelivery||!shop.dropCampus?.location||!shop.dropCampus?.date||shop.dropCampus.date<new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Kinshasa'}).format(new Date()))){showOperationError('Validation du Drop Campus','Le Drop Campus n’est pas disponible.');return}
   const mapUrl=String(fd.get('mapUrl')||'').trim();if(mapUrl){try{if(new URL(mapUrl).protocol!=='https:')throw new Error()}catch{showOperationError('Validation de la position','Le lien de position doit être une adresse HTTPS valide.');return}}
   const deliveryDate=deliveryType==='livraison'?String(fd.get('date')||''):deliveryType==='campus'?String(shop.dropCampus.date):'';const slot=deliveryType==='livraison'?(slotsForShop().find(item=>item.id===fd.get('slot'))||null):null;
@@ -1847,9 +1861,9 @@ document.addEventListener('submit',async e=>{
     e.preventDefault();if(!isOwner)return;
     const fd=new FormData(form),button=form.querySelector('button[type="submit"]'),status=$('#shop-settings-status');
     try{
-      const neighborhoods=settingLines(String(fd.get('neighborhoods')||'')).map(([id,name,courierCost,fee,eta])=>({id:id?.toLowerCase().replace(/[^a-z0-9_-]/g,'-'),name,fee:Number(fee),eta:String(eta||'').trim(),courierCost:Number(courierCost)}));
-      if(neighborhoods.some(item=>!item.id||!item.name||!Number.isInteger(item.fee)||item.fee<0||!Number.isInteger(item.courierCost)||item.courierCost<0)||new Set(neighborhoods.map(item=>item.id)).size!==neighborhoods.length)throw new Error('Chaque quartier doit avoir un identifiant unique, un nom, deux tarifs entiers positifs ou nuls et un délai estimé.');
-      const courierCosts=Object.fromEntries(neighborhoods.map(item=>[item.id,item.courierCost]));
+      const neighborhoods=settingLines(String(fd.get('neighborhoods')||'')).map(([id,name,courierCost,fee,eta])=>({id:id?.toLowerCase().replace(/[^a-z0-9_-]/g,'-'),name:name?.trim(),fee:fee===''?null:Number(fee),eta:String(eta||'').trim(),courierCost:courierCost===''?null:Number(courierCost)}));
+      if(neighborhoods.some(item=>!item.id||!item.name||(item.fee!==null&&(!Number.isInteger(item.fee)||item.fee<0))||(item.courierCost!==null&&(!Number.isInteger(item.courierCost)||item.courierCost<0)))||new Set(neighborhoods.map(item=>item.id)).size!==neighborhoods.length)throw new Error('Chaque quartier doit avoir un identifiant et un nom uniques. Les frais doivent être des montants entiers positifs ou nuls.');
+      const courierCosts=Object.fromEntries(neighborhoods.filter(item=>item.courierCost!==null).map(item=>[item.id,item.courierCost]));
       const slots=settingLines(String(fd.get('slots')||'')).map(([id,start,end,max,cutoff])=>({id:id?.toLowerCase().replace(/[^a-z0-9_-]/g,'-'),start,end,max:Number(max),cutoff}));
       if(!slots.length)throw new Error('Configurez au moins un créneau de livraison.');
       if(slots.some(item=>!item.id||!/^([01]\d|2[0-3]):[0-5]\d$/.test(item.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(item.end)||!Number.isInteger(item.max)||item.max<1||!/^([01]\d|2[0-3]):[0-5]\d$/.test(item.cutoff||''))||new Set(slots.map(item=>item.id)).size!==slots.length)throw new Error('Créneau invalide. Format : identifiant|HH:MM|HH:MM|capacité|heure limite.');
