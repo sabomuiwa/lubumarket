@@ -37,7 +37,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .err{color:#FCA5A5;margin-top:12px;font-size:13px}
 .logo{display:flex;align-items:center;color:var(--ink);font-weight:800;font-size:23px;letter-spacing:-.7px;text-decoration:none}.lg .logo{color:#fff}
 .logo:visited,.logo:hover,.logo:active{color:inherit;text-decoration:none}
-.brand-logo{display:block;width:148px;height:auto;max-height:42px;object-fit:contain;border-radius:5px}
+.brand-logo{display:block;width:148px;height:auto;max-height:42px;object-fit:contain}
 .lg .brand-logo{width:190px;max-height:none}
 .admin-top .brand-logo{width:140px}
 .w{max-width:1120px;margin:0 auto;padding:0 20px calc(104px + env(safe-area-inset-bottom,0))}
@@ -322,7 +322,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 <div class="grid" id="grid" aria-live="polite" aria-busy="true"><p class="empty">Chargement du catalogue…</p></div></section>
 </section>
 <section id="account-view" data-app-view="account" hidden></section>
-<footer class="foot"><p id="contact"></p><p class="mu" id="currency-attribution"></p><nav class="public-links" aria-label="Informations de la boutique"><button class="mini" type="button" data-order-guide>Comment commander</button><button class="mini" type="button" data-policy="conditions">Conditions</button><button class="mini" type="button" data-policy="returns">Retours</button><button class="mini" type="button" data-policy="privacy">Confidentialité</button></nav></footer>
+<footer class="foot"><p id="contact"></p><nav class="public-links" aria-label="Informations de la boutique"><button class="mini" type="button" data-order-guide>Comment commander</button><button class="mini" type="button" data-policy="conditions">Conditions</button><button class="mini" type="button" data-policy="returns">Retours</button><button class="mini" type="button" data-policy="privacy">Confidentialité</button></nav></footer>
 <nav class="app-nav" aria-label="Navigation principale">
 <button type="button" data-view-tab="home" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
 <button type="button" data-view-tab="catalog" aria-current="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="15" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/></svg>Catalogue</button>
@@ -823,14 +823,6 @@ function applyShopSettings(data){
   FX.rate=Number(shop.usdRate||0);FX.updatedAt=Number(shop.usdRateUpdatedAt||0);FX.nextUpdate=Number(shop.usdRateNextUpdate||0);
   shopSettingsReady=true;
   $('#contact').innerHTML=WA?`<span class="question-icon" aria-hidden="true">?</span><a href="https://wa.me/${WA}" target="_blank" rel="noopener">Écrivez-nous pour plus d’informations</a>`:'';
-  const currencyNotice=$('#currency-attribution');
-  if(currencyNotice)currencyNotice.innerHTML=shop.usdRateMode==='manual'
-    ?`Équivalent USD indicatif selon le taux manuel de la boutique${FX.updatedAt?` · actualisé le ${new Date(FX.updatedAt).toLocaleDateString('fr-FR')}`:''}.`
-    :shop.usdRateSource==='ExchangeRate-API'
-      ?`Équivalent USD indicatif · taux mis à jour quotidiennement via <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a>${FX.updatedAt?` · actualisé le ${new Date(FX.updatedAt).toLocaleDateString('fr-FR')}`:''}.`
-      :FX.rate>0
-        ?`Taux de secours manuel actif · actualisation prévue via <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a>.`
-        :`Taux USD/CDF indisponible.`;
   $('#contact').hidden=!WA;renderStoreBanner();renderAnnouncementCarousel();maybeShowWelcome();resumePendingCheckout();
   if($('#ov').querySelector('#shop-settings-form'))renderAdminSettings();
   renderList();
@@ -1315,7 +1307,7 @@ async function loadExchangeRate(force=false){
     renderList();syncUsdPreview();updateCheckoutSummary();
   }catch(error){
     FX.lastError=error.message||'Erreur API';
-    if(status)status.textContent=FX.rate>0?`API indisponible. Dernier taux enregistré conservé : 1 USD ≈ ${formatNumber(FX.rate)} FC.`:'API indisponible et aucun taux enregistré. Saisissez un taux manuel.';
+    if(status)status.textContent=FX.rate>0?`Actualisation impossible. Dernier taux enregistré conservé : 1 USD ≈ ${formatNumber(FX.rate)} FC.`:'Taux indisponible. Saisissez un taux manuel.';
     throw error;
   }finally{FX.loading=false}
 }
@@ -1326,7 +1318,7 @@ function renderAdminSettings(){
   if(form.elements.usdRate)form.elements.usdRate.value=shop.usdRate||'';
   if(form.elements.usdRateMode)form.elements.usdRateMode.value=shop.usdRateMode||'automatic';
   if(form.elements.usdRate)form.elements.usdRate.disabled=(shop.usdRateMode||'automatic')!=='manual';
-  const rateStatus=$('#exchange-rate-status');if(rateStatus)rateStatus.textContent=FX.rate>0?`1 USD ≈ ${formatNumber(FX.rate)} FC${FX.updatedAt?` · actualisé le ${new Date(FX.updatedAt).toLocaleDateString('fr-FR')}`:''}.`:FX.lastError?'API indisponible et aucun taux enregistré. Saisissez un taux manuel.':'Aucun taux disponible pour le moment.';
+  const rateStatus=$('#exchange-rate-status');if(rateStatus)rateStatus.textContent=FX.rate>0?`1 USD ≈ ${formatNumber(FX.rate)} FC${FX.updatedAt?` · actualisé le ${new Date(FX.updatedAt).toLocaleDateString('fr-FR')}`:''}.`:FX.lastError?'Taux indisponible. Saisissez un taux manuel.':'Aucun taux disponible pour le moment.';
   if(form.elements.depositPercent)form.elements.depositPercent.value=shop.depositPercent||0;
   if(form.elements.airtel)form.elements.airtel.value=paymentPrivate.paymentNumbers?.airtel||'';
   if(form.elements.mpesa)form.elements.mpesa.value=paymentPrivate.paymentNumbers?.mpesa||'';
@@ -1695,8 +1687,8 @@ function admin(tab='dashboard',editId=''){
   const settingsForm=$('#shop-settings-form');
   if(settingsForm){
     const rateInput=settingsForm.elements.usdRate,neighborhoodInput=settingsForm.elements.neighborhoods,rateLabel=settingsForm.querySelector('label[for="usd-rate"]');
-    rateLabel?.insertAdjacentHTML('beforebegin','<label for="usd-rate-mode">Source du taux USD/CDF</label><select id="usd-rate-mode" name="usdRateMode"><option value="automatic">API quotidienne (ExchangeRate-API)</option><option value="manual">Taux manuel de la boutique</option></select>');
-    rateInput?.insertAdjacentHTML('afterend','<button class="mini" type="button" data-rate-refresh>Actualiser le taux maintenant</button><p class="mu" id="exchange-rate-status" name="exchangeRateStatus" role="status" aria-live="polite"></p><p class="mu">Les prix de vente restent en FC. L’équivalent en USD est indicatif, calculé avec le taux actualisé de l’API ou votre taux manuel.</p>');
+    rateLabel?.insertAdjacentHTML('beforebegin','<label for="usd-rate-mode">Mode du taux USD/CDF</label><select id="usd-rate-mode" name="usdRateMode"><option value="automatic">Taux automatique quotidien</option><option value="manual">Taux manuel de la boutique</option></select>');
+    rateInput?.insertAdjacentHTML('afterend','<button class="mini" type="button" data-rate-refresh>Actualiser le taux maintenant</button><p class="mu" id="exchange-rate-status" name="exchangeRateStatus" role="status" aria-live="polite"></p><p class="mu">Les prix de vente restent en FC. L’équivalent en USD est indicatif, calculé avec le taux actualisé ou votre taux manuel.</p>');
     neighborhoodInput?.insertAdjacentHTML('afterend','<p class="mu">Tarifs suggérés : taxi aller-retour + 1 000 FC pour l’accès aux avenues; ajustez-les selon vos coûts réels.</p>');
     const openingRows=WEEKDAYS.map((day,index)=>`<div class="admin-row"><label class="toggle-line"><input name="opening-${index}-enabled" type="checkbox"> ${day}</label><div class="order-form-grid"><div><label for="opening-${index}-open">Ouverture</label><input id="opening-${index}-open" name="opening-${index}-open" type="time"></div><div><label for="opening-${index}-close">Fermeture</label><input id="opening-${index}-close" name="opening-${index}-close" type="time"></div></div></div>`).join('');
     settingsForm.insertAdjacentHTML('beforeend',`<section class="admin-section" data-settings-extension><h2>Horaires d’ouverture</h2><p class="mu">Heure de Lubumbashi (Africa/Kinshasa). Les commandes restent possibles en dehors de ces horaires.</p>${openingRows}<p>État manuel : ${shop.storeClosed?'Boutique fermée':'Ouverture selon les horaires'}</p><button class="mini" type="button" data-store-toggle>${shop.storeClosed?'Ouvrir la boutique':'Fermer la boutique'}</button></section><section class="admin-section"><h2>Conditions, retours et confidentialité</h2><label for="policy-conditions">Conditions</label><textarea id="policy-conditions" name="policy-conditions" rows="4" maxlength="12000">${esc(shop.policies?.conditions||POLICY_DEFAULTS.conditions)}</textarea><label for="policy-returns">Retours</label><textarea id="policy-returns" name="policy-returns" rows="4" maxlength="12000">${esc(shop.policies?.returns||POLICY_DEFAULTS.returns)}</textarea><label for="policy-privacy">Confidentialité</label><textarea id="policy-privacy" name="policy-privacy" rows="4" maxlength="12000">${esc(shop.policies?.privacy||POLICY_DEFAULTS.privacy)}</textarea><button class="btn" type="button" data-export-data>Exporter les données</button><p class="mu" id="export-status" role="status" aria-live="polite"></p></section>`);
