@@ -321,7 +321,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 <div class="grid" id="grid" aria-live="polite" aria-busy="true"><p class="empty">Chargement du catalogue…</p></div></section>
 </section>
 <section id="account-view" data-app-view="account" hidden></section>
-<footer class="foot"><p id="contact"></p><nav class="public-links" aria-label="Informations de la boutique"><button class="mini" type="button" data-order-guide>Comment commander</button><button class="mini" type="button" data-policy="conditions">Conditions</button><button class="mini" type="button" data-policy="returns">Retours</button><button class="mini" type="button" data-policy="privacy">Confidentialité</button></nav></footer>
+<footer class="foot"><p id="contact"></p><p class="mu" id="currency-attribution"></p><nav class="public-links" aria-label="Informations de la boutique"><button class="mini" type="button" data-order-guide>Comment commander</button><button class="mini" type="button" data-policy="conditions">Conditions</button><button class="mini" type="button" data-policy="returns">Retours</button><button class="mini" type="button" data-policy="privacy">Confidentialité</button></nav></footer>
 <nav class="app-nav" aria-label="Navigation principale">
 <button type="button" data-view-tab="home" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
 <button type="button" data-view-tab="catalog" aria-current="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="15" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/></svg>Catalogue</button>
@@ -351,11 +351,11 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const fc=n=>Number(n).toLocaleString('fr-FR')+' FC';
 const DEFAULT_SLOTS=[{id:'matin',start:'10:00',end:'12:00',max:10,cutoff:'08:00'},{id:'apres-midi',start:'16:00',end:'18:00',max:10,cutoff:'14:00'}];
 const DEFAULT_NEIGHBORHOODS=[
-  {id:'ruashi',name:'Ruashi',fee:null,eta:''},
-  {id:'belaire',name:'Belaire',fee:null,eta:''},
-  {id:'golf-faustin',name:'Golf Faustin',fee:null,eta:''},
-  {id:'karavia',name:'Karavia',fee:null,eta:''},
-  {id:'craa',name:'CRAA',fee:null,eta:''}
+  {id:'ruashi',name:'Ruashi',fee:5000,eta:'Selon le créneau choisi'},
+  {id:'belaire',name:'Belaire',fee:5000,eta:'Selon le créneau choisi'},
+  {id:'golf-faustin',name:'Golf Faustin',fee:6000,eta:'Selon le créneau choisi'},
+  {id:'karavia',name:'Karavia',fee:6000,eta:'Selon le créneau choisi'},
+  {id:'craa',name:'CRAA',fee:5000,eta:'Selon le créneau choisi'}
 ];
 const WEEKDAYS=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const DEFAULT_OPENING_HOURS=Object.fromEntries(WEEKDAYS.map((_,day)=>[day,{enabled:true,open:'08:00',close:'20:00'}]));
@@ -365,9 +365,9 @@ const POLICY_DEFAULTS={
   returns:'Pour demander un retour ou signaler un problème, contactez la boutique sur WhatsApp en indiquant votre numéro de commande. Les demandes sont examinées par la boutique.',
   privacy:'Les informations de compte et de commande servent à traiter les achats, les livraisons et le service client. Vous pouvez demander la suppression de votre compte; les commandes sont conservées sous forme anonymisée.'
 };
-const SHOP_DEFAULTS={whatsapp:'',pickupPoint:'',neighborhoods:[],slots:DEFAULT_SLOTS,slotMaxima:{matin:10,'apres-midi':10},depositPercent:0,usdRate:0,lowStockThreshold:3,dropCampus:{},orderInstructions:'',announcement:{},openingHours:DEFAULT_OPENING_HOURS,storeClosed:false,policies:POLICY_DEFAULTS};
+const SHOP_DEFAULTS={whatsapp:'',pickupPoint:'',neighborhoods:[],slots:DEFAULT_SLOTS,slotMaxima:{matin:10,'apres-midi':10},depositPercent:0,usdRate:0,usdRateMode:'automatic',usdRateSource:'manual',usdRateNextUpdate:0,lowStockThreshold:3,dropCampus:{},orderInstructions:'',announcement:{},openingHours:DEFAULT_OPENING_HOURS,storeClosed:false,policies:POLICY_DEFAULTS};
 let U=null,isOwner=false,P=[],favs=[],WA='',announcement={},announcements=[],reservations=[],slotBookings=[],orders=[],orderFinance=[],shop={...SHOP_DEFAULTS},privateDelivery={},paymentPrivate={},promoRedemptions=[],promoCodes=[],legacyPromoCodes=[],userProfile={},clientProfiles=[],pickupPoints=[],configuredSlots=[],pendingCarts=[],notifications=[],stockAlerts=[],questions=[],unsub=[],focusBeforeModal=null,cart={},cartPromo=null,cartStep='cart',cartOrderNote='',cartCheckoutFields={},operationErrorTimer=null,announcementTimer=null,expiryTimer=null,cartToastTimer=null,cartCloudTimer=null,cartCloudReady=false,cartChangedBeforeCloudLoad=false,storeStatusTimer=null,orderStatusBaseline=null,announcementBaseline=null,welcomeStep=0,checkoutResumeInFlight=false,catalogSnapshotReceived=false,shopSettingsReady=false,zonesLoaded=false,profileLoaded=false,stockAlertProcessing=new Set();
-const FX={rate:0,updatedAt:0,nextUpdate:0,fresh:false,loading:false,lastAttempt:0};
+const FX={rate:0,updatedAt:0,nextUpdate:0,loading:false,lastAttempt:0,lastError:''};
 const st={cat:'Tout',q:'',sort:'new',view:'home',filters:{...FILTER_DEFAULTS}};
 const setNotice=(message,error=false)=>{const el=$('#notice');el.textContent=message;el.classList.toggle('error',error);el.hidden=!message};
 function showOperationError(operation,message){
@@ -694,7 +694,7 @@ async function openSharedWishlist(shareId){
     const snapshot=await getDoc(doc(db,'wishlistShares',shareId));
     if(!snapshot.exists()||snapshot.data().active!==true)throw new Error('Cette liste de souhaits n’est pas disponible.');
     const items=Array.isArray(snapshot.data().products)?snapshot.data().products:[];
-    root.innerHTML=`<div class="account-heading"><img class="logo-mark" src="./logo/icon.svg" alt=""><h1>Liste de souhaits LubuMarket</h1></div><p>Cette liste est partagée en lecture seule.</p><div class="grid">${items.map(item=>`<article class="card"><div class="ph">${item.imgs?.[0]?`<img src="${esc(item.imgs[0])}" alt="Photo de ${esc(item.name)}">`:''}</div><div class="in"><h2>${esc(item.name)}</h2><p class="pr">${fc(item.fc)}</p></div></article>`).join('')||'<p class="empty">Cette liste ne contient aucun article.</p>'}</div><a class="btn" href="${esc(location.pathname)}">Revenir à la boutique</a>`;
+    root.innerHTML=`<div class="account-heading"><img class="logo-mark" src="./logo/icon.svg" alt=""><h1>Liste de souhaits LubuMarket</h1></div><p>Cette liste est partagée en lecture seule.</p><div class="grid">${items.map(item=>`<article class="card"><div class="ph">${item.imgs?.[0]?`<img src="${esc(item.imgs[0])}" alt="Photo de ${esc(item.name)}">`:''}</div><div class="in"><h2>${esc(item.name)}</h2><p class="pr">${dualMoney(item.fc)}</p></div></article>`).join('')||'<p class="empty">Cette liste ne contient aucun article.</p>'}</div><a class="btn" href="${esc(location.pathname)}">Revenir à la boutique</a>`;
   }catch(error){console.error('Impossible de charger la liste partagée.',error);root.innerHTML=`<p class="empty">${esc(error.message||'Cette liste de souhaits ne peut pas être chargée.')}</p><a class="btn" href="${esc(location.pathname)}">Revenir à la boutique</a>`}
 }
 function activeReservationsFor(productId,variantId='',now=Date.now()){return reservations.filter(item=>item.productId===productId&&(!variantId||item.variantId===variantId)&&item.status==='Nouvelle'&&timeMs(item.expiresAt)>now)}
@@ -819,11 +819,21 @@ function applyShopSettings(data){
   shop.openingHours={...DEFAULT_OPENING_HOURS,...(shop.openingHours||{})};
   shop.policies={...POLICY_DEFAULTS,...(shop.policies||{})};
   WA=String(shop.whatsapp||'').replace(/\D/g,'');announcement=shop.announcement||{};
-  FX.rate=Number(shop.usdRate||0);FX.updatedAt=Number(shop.usdRateUpdatedAt||0);FX.fresh=FX.rate>0;
+  FX.rate=Number(shop.usdRate||0);FX.updatedAt=Number(shop.usdRateUpdatedAt||0);FX.nextUpdate=Number(shop.usdRateNextUpdate||0);
   shopSettingsReady=true;
   $('#contact').innerHTML=WA?`<span class="question-icon" aria-hidden="true">?</span><a href="https://wa.me/${WA}" target="_blank" rel="noopener">Écrivez-nous pour plus d’informations</a>`:'';
+  const currencyNotice=$('#currency-attribution');
+  if(currencyNotice)currencyNotice.innerHTML=shop.usdRateMode==='manual'
+    ?`Équivalent USD indicatif selon le taux manuel de la boutique${FX.updatedAt?` · actualisé le ${new Date(FX.updatedAt).toLocaleDateString('fr-FR')}`:''}.`
+    :shop.usdRateSource==='ExchangeRate-API'
+      ?`Équivalent USD indicatif · taux mis à jour quotidiennement via <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a>${FX.updatedAt?` · actualisé le ${new Date(FX.updatedAt).toLocaleDateString('fr-FR')}`:''}.`
+      :FX.rate>0
+        ?`Taux de secours manuel actif · actualisation prévue via <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a>.`
+        :`Taux USD/CDF indisponible.`;
   $('#contact').hidden=!WA;renderStoreBanner();renderAnnouncementCarousel();maybeShowWelcome();resumePendingCheckout();
   if($('#ov').querySelector('#shop-settings-form'))renderAdminSettings();
+  renderList();
+  if(isOwner&&shop.usdRateMode!=='manual'&&(!FX.nextUpdate||FX.nextUpdate<=Date.now()))loadExchangeRate().catch(error=>console.warn('Le taux USD/CDF automatique n’a pas pu être actualisé; le dernier taux enregistré reste utilisé.',error));
 }
 function listenToPublicStore(){
   $('#grid').setAttribute('aria-busy','true');$('#grid').innerHTML=productSkeletons();
@@ -849,7 +859,14 @@ function listenToPublicStore(){
   unsub.push(onSnapshot(collection(db,'zones'),snapshot=>{
     const configured=snapshot.docs.map(item=>{const data=item.data();return {id:item.id,name:data.name||'',fee:Number.isInteger(data.fee)&&data.fee>=0?data.fee:null,eta:typeof data.eta==='string'?data.eta:''}});
     const byId=new Map(configured.map(item=>[item.id,item]));
-    DEFAULT_NEIGHBORHOODS.forEach(item=>{if(!byId.has(item.id))byId.set(item.id,{...item})});
+    DEFAULT_NEIGHBORHOODS.forEach(item=>{
+      const current=byId.get(item.id);
+      if(!current)byId.set(item.id,{...item});
+      else if(!deliveryAreaConfigured(current)){
+        const hasSavedFee=Number.isInteger(current.fee)&&current.fee>=0&&(current.fee>0||!!current.eta.trim());
+        byId.set(item.id,{...current,fee:hasSavedFee?current.fee:item.fee,eta:current.eta.trim()?current.eta:item.eta});
+      }
+    });
     shop.neighborhoods=[...byId.values()];
     zonesLoaded=true;renderSlotChoices();renderAdminOrders();renderFilterControls();if($('#ov').querySelector('#shop-settings-form'))renderAdminSettings();maybeShowWelcome();resumePendingCheckout();
     if(isOwner)migrateLegacyZoneCosts(snapshot.docs).catch(error=>{console.error('Migration des coûts de quartier impossible.',error);showOperationError('Protection des tarifs','Les anciens coûts coursier n’ont pas pu être déplacés.')});
@@ -975,7 +992,7 @@ function card(p){
   const nw=Date.now()-p.date<7*864e5,im=p.imgs||[],saved=favs.includes(p.id),qty=availableQuantity(p.id),hasVariants=variantEntries(p).length>0;
   const promo=Number(p.promoFc)>0&&Number(p.promoFc)<Number(p.fc)&&(!p.promoEndsAt||Number(p.promoEndsAt)>Date.now());
   const price=promo?Number(p.promoFc):Number(p.fc);
-  return `<article class="card" data-id="${esc(p.id)}" role="group" aria-label="${esc(p.name)}"><div class="ph">${im[0]?`<img loading="lazy" decoding="async" src="${esc(im[0])}" alt="Photo de ${esc(p.name)}">`:''}<div class="bs"><span class="b">${p.reserved?'Réservé':qty>0?'En stock':'Épuisé'}</span>${nw?'<span class="b nw">Nouveau</span>':''}${promo?'<span class="b" style="background:#C2410C">Promo</span>':''}</div><button class="fav" type="button" data-fav="${esc(p.id)}" aria-label="${saved?'Retirer':'Ajouter'} ${esc(p.name)} ${saved?'des':'aux'} favoris" aria-pressed="${saved}">${saved?'♥':'♡'}</button></div><div class="in"><h3><button class="product-name" type="button" data-id="${esc(p.id)}">${esc(p.name)}</button></h3><div class="pr">${p.compareAtFc?`<del class="mu">${fc(p.compareAtFc)}</del> `:promo?`<del class="mu">${fc(p.fc)}</del> `:''}${fc(price)}</div>${p.usd?`<div class="mu">≈ ${esc(p.usd)} $</div>`:''}<p class="stock">${p.reserved?'Réservé':`${qty} disponible(s)`}</p><div class="card-actions"><button class="mini" type="button" data-id="${esc(p.id)}">Détails</button>${hasVariants?`<button class="mini" type="button" data-id="${esc(p.id)}"${qty<1?' disabled':''}>Choisir</button>`:`<button class="mini" type="button" data-add="${esc(p.id)}"${qty<1?' disabled':''}>Ajouter</button>`}</div></div></article>`;
+  return `<article class="card" data-id="${esc(p.id)}" role="group" aria-label="${esc(p.name)}"><div class="ph">${im[0]?`<img loading="lazy" decoding="async" src="${esc(im[0])}" alt="Photo de ${esc(p.name)}">`:''}<div class="bs"><span class="b">${p.reserved?'Réservé':qty>0?'En stock':'Épuisé'}</span>${nw?'<span class="b nw">Nouveau</span>':''}${promo?'<span class="b" style="background:#C2410C">Promo</span>':''}</div><button class="fav" type="button" data-fav="${esc(p.id)}" aria-label="${saved?'Retirer':'Ajouter'} ${esc(p.name)} ${saved?'des':'aux'} favoris" aria-pressed="${saved}">${saved?'♥':'♡'}</button></div><div class="in"><h3><button class="product-name" type="button" data-id="${esc(p.id)}">${esc(p.name)}</button></h3><div class="pr">${p.compareAtFc?`<del class="mu">${dualMoney(p.compareAtFc)}</del> `:promo?`<del class="mu">${dualMoney(p.fc)}</del> `:''}${dualMoney(price)}</div><p class="stock">${p.reserved?'Réservé':`${qty} disponible(s)`}</p><div class="card-actions"><button class="mini" type="button" data-id="${esc(p.id)}">Détails</button>${hasVariants?`<button class="mini" type="button" data-id="${esc(p.id)}"${qty<1?' disabled':''}>Choisir</button>`:`<button class="mini" type="button" data-add="${esc(p.id)}"${qty<1?' disabled':''}>Ajouter</button>`}</div></div></article>`;
 }
 function renderList(){
   if($('#grid').getAttribute('aria-busy')==='true'&&!P.length)return;
@@ -1017,7 +1034,7 @@ function renderAdminCarts(){
   const entries=pendingCarts.map(item=>({item,lines:cartEntries(item.items)})).filter(({lines})=>lines.length).sort((a,b)=>timeMs(a.item.updatedAt)-timeMs(b.item.updatedAt));
   root.innerHTML=entries.length?entries.map(({item,lines})=>{
     const profile=clientProfiles.find(client=>client.id===item.id),phone=normalizedPhone(profile?.phone),total=lines.reduce((sum,line)=>sum+line.total,0);
-    return `<article class="order-card"><div class="order-head"><h2>${esc(profile?.name||'Client')}</h2><span class="b">${esc(cartAgeLabel(item.updatedAt))}</span></div><p class="order-meta">${esc(phone||'Téléphone non renseigné')}</p><ul class="order-lines">${lines.map(line=>`<li>${esc(line.name)} × ${line.quantity} — ${fc(line.total)}</li>`).join('')}</ul><div class="checkout-total final"><span>Total estimé</span><strong>${fc(total)}</strong></div>${phone?`<button class="mini" type="button" data-cart-remind="${esc(item.id)}">Relancer sur WhatsApp</button>`:'<p class="mu">Ajoutez un numéro au profil pour relancer ce client sur WhatsApp.</p>'}</article>`;
+    return `<article class="order-card"><div class="order-head"><h2>${esc(profile?.name||'Client')}</h2><span class="b">${esc(cartAgeLabel(item.updatedAt))}</span></div><p class="order-meta">${esc(phone||'Téléphone non renseigné')}</p><ul class="order-lines">${lines.map(line=>`<li>${esc(line.name)} × ${line.quantity} — ${dualMoney(line.total)}</li>`).join('')}</ul><div class="checkout-total final"><span>Total estimé</span><strong>${dualMoney(total)}</strong></div>${phone?`<button class="mini" type="button" data-cart-remind="${esc(item.id)}">Relancer sur WhatsApp</button>`:'<p class="mu">Ajoutez un numéro au profil pour relancer ce client sur WhatsApp.</p>'}</article>`;
   }).join(''):'<p class="empty">Aucun panier en attente.</p>';
 }
 function csvCell(value){
@@ -1068,13 +1085,13 @@ function checkoutTotalsMarkup(){
   const subtotal=cartSubtotal(),discount=cartPromo?.discount||0;
   const pickup=Math.max(0,subtotal-discount);
   const delivery=Math.max(0,subtotal+selectedDeliveryFee()-discount);
-  return `<div class="checkout-total"><span>Retrait · total</span><strong>${fc(pickup)}</strong></div><div class="checkout-total"><span>Livraison · total</span><strong>${fc(delivery)}</strong></div>`;
+  return `<div class="checkout-total"><span>Retrait · total</span><strong>${dualMoney(pickup)}</strong></div><div class="checkout-total"><span>Livraison · total</span><strong>${dualMoney(delivery)}</strong></div>`;
 }
 function updateCheckoutSummary(){
   const summary=$('#checkout-summary');if(!summary)return;
   const subtotal=cartSubtotal(),delivery=selectedDeliveryFee(),discount=cartPromo?.discount||0,total=Math.max(0,subtotal+delivery-discount),deposit=Math.round(total*Number(shop.depositPercent||0)/100);
   const mode=$('#delivery-type')?.value;
-  summary.innerHTML=`${checkoutTotalsMarkup()}<div class="checkout-total"><span>Sous-total</span><strong>${fc(subtotal)}</strong></div><div class="checkout-total"><span>${mode==='livraison'?'Livraison':mode==='campus'?'Drop Campus':'Retrait gratuit'}</span><strong>${fc(delivery)}</strong></div>${discount?`<div class="checkout-total"><span>Réduction (${esc(cartPromo.code)})</span><strong>− ${fc(discount)}</strong></div>`:''}<div class="checkout-total final"><span>Total sélectionné</span><strong>${fc(total)}</strong></div>${U?`<div class="checkout-total"><span>Acompte (${Number(shop.depositPercent||0)} %)</span><strong>${fc(deposit)}</strong></div>`:''}`;
+  summary.innerHTML=`${checkoutTotalsMarkup()}<div class="checkout-total"><span>Sous-total</span><strong>${dualMoney(subtotal)}</strong></div><div class="checkout-total"><span>${mode==='livraison'?'Livraison':mode==='campus'?'Drop Campus':'Retrait gratuit'}</span><strong>${dualMoney(delivery)}</strong></div>${discount?`<div class="checkout-total"><span>Réduction (${esc(cartPromo.code)})</span><strong>− ${dualMoney(discount)}</strong></div>`:''}<div class="checkout-total final"><span>Total sélectionné</span><strong>${dualMoney(total)}</strong></div>${U?`<div class="checkout-total"><span>Acompte (${Number(shop.depositPercent||0)} %)</span><strong>${dualMoney(deposit)}</strong></div>`:''}`;
   const deliveryFields=$('#delivery-fields'),isDelivery=$('#delivery-type')?.value==='livraison';
   if(deliveryFields)deliveryFields.hidden=!isDelivery;
   const areaField=$('#delivery-area');
@@ -1085,7 +1102,7 @@ function updateCheckoutSummary(){
   if(slotField)slotField.required=isDelivery;
   if(areaField&&isDelivery){
     const area=shop.neighborhoods.find(item=>item.id===areaField.value),fee=selectedDeliveryFee(),feeLabel=$('#delivery-fee-label');
-    if(feeLabel)feeLabel.textContent=deliveryAreaConfigured(area)?`Frais de livraison : ${fc(fee)} · Délai estimé : ${area.eta}`:areaField.value?'Les frais et le délai de ce quartier doivent être configurés par le gérant.':'Choisissez votre quartier pour voir les frais.';
+    if(feeLabel)feeLabel.textContent=deliveryAreaConfigured(area)?`Frais de livraison : ${dualMoney(fee)} · Délai estimé : ${area.eta}`:areaField.value?'Les frais et le délai de ce quartier doivent être configurés par le gérant.':'Choisissez votre quartier pour voir les frais.';
   }
   renderSlotChoices();
 }
@@ -1111,7 +1128,7 @@ function cartView(){
   const entries=Object.entries(cart).map(([key,qty])=>({key,qty,...parseCartLine(key)})).filter(item=>P.some(product=>product.id===item.productId));
   const lines=entries.map(({key,qty,productId,variantId})=>{
     const p=P.find(item=>item.id===productId),variant=variantEntries(p).find(item=>item.id===variantId),label=[variant?.size,variant?.color].filter(Boolean).join(' · '),unit=Number(p.promoFc)>0&&p.promoEndsAt&&Number(p.promoEndsAt)>Date.now()?Number(p.promoFc):Number(p.fc),available=availableQuantity(productId,variantId),image=p.imgs?.[0];
-    return `<article class="cart-line"><div class="cart-line-image">${image?`<img src="${esc(image)}" alt="">`:''}</div><div class="cart-line-copy"><strong>${esc(p.name)}</strong>${label?`<small>${esc(label)}</small>`:''}<small>${fc(unit)} · ${fc(unit*Number(qty))}</small><button class="cart-line-remove" type="button" data-cart-remove="${esc(key)}">Retirer</button></div><div class="qty-controls"><button type="button" data-cart-id="${esc(productId)}" data-variant-id="${esc(variantId)}" data-delta="-1" aria-label="Retirer un ${esc(p.name)}">−</button><span>${Number(qty)}</span><button type="button" data-cart-id="${esc(productId)}" data-variant-id="${esc(variantId)}" data-delta="1" aria-label="Ajouter un ${esc(p.name)}"${Number(qty)>=available?' disabled':''}>+</button></div></article>`;
+    return `<article class="cart-line"><div class="cart-line-image">${image?`<img src="${esc(image)}" alt="">`:''}</div><div class="cart-line-copy"><strong>${esc(p.name)}</strong>${label?`<small>${esc(label)}</small>`:''}<small>${dualMoney(unit)} · ${dualMoney(unit*Number(qty))}</small><button class="cart-line-remove" type="button" data-cart-remove="${esc(key)}">Retirer</button></div><div class="qty-controls"><button type="button" data-cart-id="${esc(productId)}" data-variant-id="${esc(variantId)}" data-delta="-1" aria-label="Retirer un ${esc(p.name)}">−</button><span>${Number(qty)}</span><button type="button" data-cart-id="${esc(productId)}" data-variant-id="${esc(variantId)}" data-delta="1" aria-label="Ajouter un ${esc(p.name)}"${Number(qty)>=available?' disabled':''}>+</button></div></article>`;
   }).join('');
   const dates=dateChoices(),areas=shop.neighborhoods||[],phone=userProfile.phone||U?.phoneNumber||'',today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Kinshasa'}).format(new Date()),campusAvailable=!!(shop.dropCampus?.freeDelivery&&shop.dropCampus?.location&&shop.dropCampus?.date>=today),savedAddress=(userProfile.addresses||[])[0],profileArea=areas.find(item=>deliveryAreaConfigured(item)&&(item.id===userProfile.neighborhood||item.name===userProfile.neighborhoodName||item.name===savedAddress?.neighborhood)),campusTarget=shop.dropCampus?.university||shop.dropCampus?.location||'',campusMatch=!!(userProfile.university&&campusTarget&&userProfile.university.trim().toLocaleLowerCase('fr')===campusTarget.trim().toLocaleLowerCase('fr')),defaultDeliveryType=campusAvailable&&campusMatch?'campus':profileArea?'livraison':'retrait';
   const header=cartStep==='checkout'
@@ -1119,7 +1136,7 @@ function cartView(){
     :`<div class="cart-sheet-header"><button class="x" type="button" data-close aria-label="Fermer">✕</button><h2 id="cart-title">Votre panier (${cartQuantity()})</h2></div>`;
   if(cartStep==='cart'){
     const subtotal=cartSubtotal(),body=lines?`<div class="cart-delivery-banner">Livraison à Lubumbashi · suivi par code</div><div class="cart-item-list">${lines}</div><details class="cart-note"><summary>Ajouter une note à la commande</summary><textarea id="cart-order-note" maxlength="300" placeholder="Précisez une information utile pour la boutique…">${esc(cartOrderNote)}</textarea></details>`:'<p class="empty">Votre panier est vide. Ajoutez des articles du catalogue.</p>';
-    ov(`<section class="sheet cart-sheet" role="dialog" aria-modal="true" aria-labelledby="cart-title">${header}<div class="cart-scroll">${body}</div>${lines?`<footer class="cart-drawer-footer"><p class="cart-delivery-cost">Livraison : calculée à l’étape suivante</p><div class="checkout-total final"><span>Sous-total</span><strong>${fc(subtotal)}</strong></div><button class="btn" type="button" data-cart-checkout>Commander</button></footer>`:''}</section>`);
+    ov(`<section class="sheet cart-sheet" role="dialog" aria-modal="true" aria-labelledby="cart-title">${header}<div class="cart-scroll">${body}</div>${lines?`<footer class="cart-drawer-footer"><p class="cart-delivery-cost">Livraison : calculée à l’étape suivante</p><div class="checkout-total final"><span>Sous-total</span><strong>${dualMoney(subtotal)}</strong></div><button class="btn" type="button" data-cart-checkout>Commander</button></footer>`:''}</section>`);
     const note=$('#cart-order-note');if(note)note.oninput=()=>{cartOrderNote=note.value};
     renderCartCount();return;
   }
@@ -1127,7 +1144,7 @@ function cartView(){
   ov(`<section class="sheet cart-sheet" role="dialog" aria-modal="true" aria-labelledby="cart-title">${header}<div class="cart-scroll"><p class="offline-draft" id="offline-draft-status" hidden></p><form id="checkout-form" class="cart-checkout-form"><input type="hidden" name="orderNote" value="${esc(cartOrderNote)}"><div class="pd">
 <label for="customer-phone">Téléphone WhatsApp</label><input id="customer-phone" name="phone" type="tel" autocomplete="tel" value="${esc(phone)}" placeholder="+243…" required>
 <label for="delivery-type">Mode de réception</label><select id="delivery-type" name="deliveryType"><option value="retrait"${defaultDeliveryType==='retrait'?' selected':''}>Retrait gratuit au point relais</option><option value="livraison"${defaultDeliveryType==='livraison'?' selected':''}>Livraison</option>${campusAvailable?`<option value="campus"${defaultDeliveryType==='campus'?' selected':''}>Drop Campus · ${esc(shop.dropCampus.date)} · gratuit</option>`:''}</select><p class="mu" id="pickup-point">${esc(shop.pickupPoint||'Le point relais sera confirmé par la boutique.')}${shop.dropCampus?.location?` · Drop Campus : ${esc(shop.dropCampus.location)}, ${esc(shop.dropCampus.date)} ${esc(shop.dropCampus.hours||'')}${shop.dropCampus.freeDelivery?' · livraison gratuite':''}`:''}</p>${shop.orderInstructions?`<p class="mu">${esc(shop.orderInstructions)}</p>`:''}
-<div id="delivery-fields" hidden><label for="delivery-area">Quartier</label><select id="delivery-area" name="area"><option value="">Choisir un quartier</option>${areas.map(item=>{const configured=deliveryAreaConfigured(item);return `<option value="${esc(item.id)}"${profileArea?.id===item.id?' selected':''}${configured?'':' disabled'}>${esc(item.name)} — ${configured?`${fc(item.fee)} · ${esc(item.eta)}`:'Frais et délai à configurer'}</option>`}).join('')}</select><p class="mu" id="delivery-fee-label">Choisissez votre quartier pour voir les frais.</p>
+<div id="delivery-fields" hidden><label for="delivery-area">Quartier</label><select id="delivery-area" name="area"><option value="">Choisir un quartier</option>${areas.map(item=>{const configured=deliveryAreaConfigured(item);return `<option value="${esc(item.id)}"${profileArea?.id===item.id?' selected':''}${configured?'':' disabled'}>${esc(item.name)} — ${configured?`${dualMoney(item.fee)} · ${esc(item.eta)}`:'Frais et délai à configurer'}</option>`}).join('')}</select><p class="mu" id="delivery-fee-label">Choisissez votre quartier pour voir les frais.</p>
 <label for="delivery-address">Adresse de livraison</label><input id="delivery-address" name="address" autocomplete="street-address" value="${esc(savedAddress?.address||'')}" placeholder="Avenue et numéro">
 <label for="delivery-landmark">Point de repère</label><input id="delivery-landmark" name="landmark" value="${esc(savedAddress?.landmark||'')}" placeholder="Ex. près de…">
 <label for="delivery-map">Lien Google Maps (facultatif)</label><div style="display:flex;gap:8px"><input id="delivery-map" name="mapUrl" type="url" placeholder="https://maps.google.com/…"><button class="mini" type="button" id="share-location">Partager ma position</button></div>
@@ -1181,7 +1198,7 @@ function showCart(step=cartStep){cartStep=step;cartView()}
 function renderOrders(){
   const root=$('#my-orders');if(!root)return;
   const myOrders=orders.filter(order=>order.uid===U?.uid);
-  root.innerHTML=myOrders.length?myOrders.map(order=>`<article class="order-card"><div class="order-head"><h3>Commande ${esc(order.orderNumber||order.id.slice(0,8).toUpperCase())}</h3><span class="b">${esc(orderStatus(order))}</span></div><p class="order-meta">${new Date(timeMs(order.createdAt)||Date.now()).toLocaleString('fr-FR')} · ${esc(order.deliveryType==='livraison'?'Livraison':order.deliveryType==='campus'?'Drop Campus':'Retrait')}${order.slotLabel?` · ${esc(order.slotLabel)}`:''}</p>${order.areaName?`<p class="order-meta">${esc(order.areaName)}</p>`:''}<ul class="order-lines">${(order.items||[]).map(item=>`<li>${esc(item.name)} × ${esc(item.qty)} — ${fc(Number(item.unitFc)*Number(item.qty))}</li>`).join('')}</ul><div class="checkout-total final"><span>Total commande</span><strong>${fc(order.totalFc)}</strong></div><p>Code de livraison : <strong>${esc(order.deliveryCode||'—')}</strong></p>${orderStatus(order)==='Expirée'?'<p class="mu">La réservation a expiré. Ajoutez de nouveau les articles au panier pour recommander.</p>':''}<div class="order-actions"><button class="mini" type="button" data-receipt="${esc(order.id)}">Voir le reçu</button><button class="mini" type="button" data-order-again="${esc(order.id)}">Commander à nouveau</button>${orderStatus(order)==='Livrée'?`<button class="mini" type="button" data-report-problem="${esc(order.id)}">Signaler un problème</button>`:''}</div></article>`).join(''):'<p class="empty">Aucune commande pour le moment.</p>';
+  root.innerHTML=myOrders.length?myOrders.map(order=>`<article class="order-card"><div class="order-head"><h3>Commande ${esc(order.orderNumber||order.id.slice(0,8).toUpperCase())}</h3><span class="b">${esc(orderStatus(order))}</span></div><p class="order-meta">${new Date(timeMs(order.createdAt)||Date.now()).toLocaleString('fr-FR')} · ${esc(order.deliveryType==='livraison'?'Livraison':order.deliveryType==='campus'?'Drop Campus':'Retrait')}${order.slotLabel?` · ${esc(order.slotLabel)}`:''}</p>${order.areaName?`<p class="order-meta">${esc(order.areaName)}</p>`:''}<ul class="order-lines">${(order.items||[]).map(item=>`<li>${esc(item.name)} × ${esc(item.qty)} — ${dualMoney(Number(item.unitFc)*Number(item.qty))}</li>`).join('')}</ul><div class="checkout-total final"><span>Total commande</span><strong>${dualMoney(order.totalFc)}</strong></div><p>Code de livraison : <strong>${esc(order.deliveryCode||'—')}</strong></p>${orderStatus(order)==='Expirée'?'<p class="mu">La réservation a expiré. Ajoutez de nouveau les articles au panier pour recommander.</p>':''}<div class="order-actions"><button class="mini" type="button" data-receipt="${esc(order.id)}">Voir le reçu</button><button class="mini" type="button" data-order-again="${esc(order.id)}">Commander à nouveau</button>${orderStatus(order)==='Livrée'?`<button class="mini" type="button" data-report-problem="${esc(order.id)}">Signaler un problème</button>`:''}</div></article>`).join(''):'<p class="empty">Aucune commande pour le moment.</p>';
 }
 function reorderOrder(orderId){
   const order=orders.find(item=>item.id===orderId);if(!order||order.uid!==U?.uid)return;
@@ -1264,26 +1281,51 @@ async function deleteClientAccount(button){
 const ov=h=>{if($('#ov').hidden)focusBeforeModal=document.activeElement;$('#ov').classList.remove('admin-mode','product-mode');$('#ov').innerHTML=h;$('#ov').hidden=false;requestAnimationFrame(()=>$('#ov .x')?.focus())};
 const closeOv=()=>{$('#ov').hidden=true;$('#ov').classList.remove('admin-mode');$('#ov').innerHTML='';focusBeforeModal?.focus();focusBeforeModal=null;syncAppNavigation()};
 
-const formatNumber=n=>Number(n).toLocaleString('fr-FR',{maximumFractionDigits:2});
-const setFxNotice=message=>{const el=$('#fx-info');if(el)el.textContent=message};
+const formatNumber=n=>Number(n).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const usdApprox=n=>FX.rate>0?`≈ ${formatNumber(Number(n)/FX.rate)} USD`:'';
+const dualMoney=n=>`${fc(n)}${FX.rate>0?` · ${usdApprox(n)}`:''}`;
 function syncUsdPreview(){
   const fcInput=$('#p-fc'),usdInput=$('#p-usd'),publish=$('#pub');
   if(!fcInput||!usdInput||!publish)return;
   const price=Number(fcInput.value);
   const valid=fcInput.value!==''&&Number.isFinite(price)&&price>=0;
-  if(document.activeElement!==usdInput&&FX.rate>0&&valid)usdInput.value=(price/FX.rate).toFixed(2);
+  if(document.activeElement!==usdInput)usdInput.value=FX.rate>0&&valid?(price/FX.rate).toFixed(2):'';
   publish.disabled=!valid;
 }
-async function loadExchangeRate(){
-  FX.rate=Number(shop.usdRate||0);FX.updatedAt=Number(shop.usdRateUpdatedAt||0);FX.fresh=Number.isFinite(FX.rate)&&FX.rate>0;
-  setFxNotice(FX.fresh?`Taux indicatif configuré : 1 USD ≈ ${formatNumber(FX.rate)} FC.`:'Configurez le taux FC/USD dans Paramètres; le prix USD peut aussi être saisi manuellement.');
-  syncUsdPreview();
+async function loadExchangeRate(force=false){
+  if(!isOwner)throw new Error('Seul le gérant peut actualiser le taux de change.');
+  if(FX.loading)return;
+  if(shop.usdRateMode==='manual'&&!force){FX.rate=Number(shop.usdRate||0);return}
+  if(!force&&FX.nextUpdate>Date.now())return;
+  if(!force&&FX.lastAttempt&&Date.now()-FX.lastAttempt<86400000)return;
+  FX.lastAttempt=Date.now();
+  FX.loading=true;
+  const status=$('#exchange-rate-status');if(status)status.textContent='Récupération du taux USD/CDF…';
+  try{
+    const response=await fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store'});
+    if(!response.ok)throw new Error(`L’API de change a répondu (${response.status}).`);
+    const result=await response.json(),rate=Number(result?.rates?.CDF);
+    if(result?.result!=='success'||!Number.isFinite(rate)||rate<=0)throw new Error('Le taux USD/CDF reçu est invalide.');
+    const updatedAt=Number(result.time_last_update_unix)*1000||Date.now(),nextUpdate=Number(result.time_next_update_unix)*1000||updatedAt+86400000;
+    await setDoc(doc(db,'settings','shop'),{usdRate:rate,usdRateUpdatedAt:updatedAt,usdRateNextUpdate:nextUpdate,usdRateMode:'automatic',usdRateSource:'ExchangeRate-API'},{merge:true});
+    shop={...shop,usdRate:rate,usdRateUpdatedAt:updatedAt,usdRateNextUpdate:nextUpdate,usdRateMode:'automatic',usdRateSource:'ExchangeRate-API'};
+    FX.rate=rate;FX.updatedAt=updatedAt;FX.nextUpdate=nextUpdate;FX.lastError='';
+    if(status)status.textContent=`Taux indicatif actualisé : 1 USD ≈ ${formatNumber(rate)} FC.`;
+    renderList();syncUsdPreview();updateCheckoutSummary();
+  }catch(error){
+    FX.lastError=error.message||'Erreur API';
+    if(status)status.textContent=FX.rate>0?`API indisponible. Dernier taux enregistré conservé : 1 USD ≈ ${formatNumber(FX.rate)} FC.`:'API indisponible et aucun taux enregistré. Saisissez un taux manuel.';
+    throw error;
+  }finally{FX.loading=false}
 }
 
 function settingLines(text){return text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>line.split('|').map(value=>value.trim()))}
 function renderAdminSettings(){
   const form=$('#shop-settings-form');if(!form)return;
   if(form.elements.usdRate)form.elements.usdRate.value=shop.usdRate||'';
+  if(form.elements.usdRateMode)form.elements.usdRateMode.value=shop.usdRateMode||'automatic';
+  if(form.elements.usdRate)form.elements.usdRate.disabled=(shop.usdRateMode||'automatic')!=='manual';
+  const rateStatus=$('#exchange-rate-status');if(rateStatus)rateStatus.textContent=FX.rate>0?`1 USD ≈ ${formatNumber(FX.rate)} FC${FX.updatedAt?` · actualisé le ${new Date(FX.updatedAt).toLocaleDateString('fr-FR')}`:''}.`:FX.lastError?'API indisponible et aucun taux enregistré. Saisissez un taux manuel.':'Aucun taux disponible pour le moment.';
   if(form.elements.depositPercent)form.elements.depositPercent.value=shop.depositPercent||0;
   if(form.elements.airtel)form.elements.airtel.value=paymentPrivate.paymentNumbers?.airtel||'';
   if(form.elements.mpesa)form.elements.mpesa.value=paymentPrivate.paymentNumbers?.mpesa||'';
@@ -1366,7 +1408,7 @@ async function markOrderDelivered(orderId){
 }
 function showReceipt(orderId){
   const order=orders.find(item=>item.id===orderId);if(!order)return;
-  ov(`<section class="sheet pd receipt" role="dialog" aria-modal="true" aria-labelledby="receipt-title"><button class="x" type="button" data-close aria-label="Fermer">✕</button><h2 id="receipt-title">Reçu LubuMarket</h2><p>Commande ${esc(order.orderNumber||order.id.slice(0,8).toUpperCase())} · ${esc(orderStatus(order))}</p><p>${new Date(timeMs(order.createdAt)||Date.now()).toLocaleString('fr-FR')}</p><ul class="order-lines">${(order.items||[]).map(item=>`<li>${esc(item.name)} × ${esc(item.qty)} — ${fc(Number(item.unitFc)*Number(item.qty))}</li>`).join('')}</ul><div class="checkout-total"><span>Sous-total</span><strong>${fc(order.subtotalFc)}</strong></div><div class="checkout-total"><span>Livraison</span><strong>${fc(order.deliveryFeeFc)}</strong></div>${order.discountFc?`<div class="checkout-total"><span>Réduction</span><strong>− ${fc(order.discountFc)}</strong></div>`:''}<div class="checkout-total final"><span>Total</span><strong>${fc(order.totalFc)}</strong></div><div class="checkout-total"><span>Acompte</span><strong>${fc(order.depositFc||0)}</strong></div><p>Mode : ${esc(order.deliveryType==='livraison'?'Livraison':order.deliveryType==='campus'?'Drop Campus':'Retrait')}</p>${order.areaName?`<p>Quartier / lieu : ${esc(order.areaName)}</p>`:''}${order.gift?.isGift?`<p>Cadeau pour ${esc(order.gift.name)} · ${esc(order.gift.phone)} · ${esc(order.gift.areaName)}</p>${order.gift.message?`<p>Message : ${esc(order.gift.message)}</p>`:''}`:''}<p>Code de livraison : <strong>${esc(order.deliveryCode||'—')}</strong></p><p class="mu">Paiement et livraison sont confirmés manuellement par la boutique.</p><button class="btn" type="button" data-print-receipt>Imprimer / enregistrer le reçu</button></section>`);
+  ov(`<section class="sheet pd receipt" role="dialog" aria-modal="true" aria-labelledby="receipt-title"><button class="x" type="button" data-close aria-label="Fermer">✕</button><h2 id="receipt-title">Reçu LubuMarket</h2><p>Commande ${esc(order.orderNumber||order.id.slice(0,8).toUpperCase())} · ${esc(orderStatus(order))}</p><p>${new Date(timeMs(order.createdAt)||Date.now()).toLocaleString('fr-FR')}</p><ul class="order-lines">${(order.items||[]).map(item=>`<li>${esc(item.name)} × ${esc(item.qty)} — ${dualMoney(Number(item.unitFc)*Number(item.qty))}</li>`).join('')}</ul><div class="checkout-total"><span>Sous-total</span><strong>${dualMoney(order.subtotalFc)}</strong></div><div class="checkout-total"><span>Livraison</span><strong>${dualMoney(order.deliveryFeeFc)}</strong></div>${order.discountFc?`<div class="checkout-total"><span>Réduction</span><strong>− ${dualMoney(order.discountFc)}</strong></div>`:''}<div class="checkout-total final"><span>Total</span><strong>${dualMoney(order.totalFc)}</strong></div><div class="checkout-total"><span>Acompte</span><strong>${dualMoney(order.depositFc||0)}</strong></div><p>Mode : ${esc(order.deliveryType==='livraison'?'Livraison':order.deliveryType==='campus'?'Drop Campus':'Retrait')}</p>${order.areaName?`<p>Quartier / lieu : ${esc(order.areaName)}</p>`:''}${order.gift?.isGift?`<p>Cadeau pour ${esc(order.gift.name)} · ${esc(order.gift.phone)} · ${esc(order.gift.areaName)}</p>${order.gift.message?`<p>Message : ${esc(order.gift.message)}</p>`:''}`:''}<p>Code de livraison : <strong>${esc(order.deliveryCode||'—')}</strong></p><p class="mu">Paiement et livraison sont confirmés manuellement par la boutique.</p><button class="btn" type="button" data-print-receipt>Imprimer / enregistrer le reçu</button></section>`);
 }
 function orderStatus(order){
   if(order.status==='Nouvelle'&&Number(order.expiresAt?.toMillis?.()||order.expiresAt||0)<=Date.now())return 'Expirée';
@@ -1425,9 +1467,9 @@ async function applyPromoCode(){
   }catch(error){cartPromo=null;status.textContent=error.message||'Impossible de vérifier ce code promo.';updateCheckoutSummary()}
 }
 function createOrderMessage(order,note=''){
-  const lines=order.items.map(item=>`• ${item.name} × ${item.qty}: ${fc(item.unitFc*item.qty)}`).join('\n');
+  const lines=order.items.map(item=>`• ${item.name} × ${item.qty}: ${dualMoney(item.unitFc*item.qty)}`).join('\n');
   const gift=order.gift?.isGift?`\nCadeau pour: ${order.gift.name}\nTéléphone destinataire: ${order.gift.phone}\nQuartier destinataire: ${order.gift.areaName}${order.gift.message?`\nMessage: ${order.gift.message}`:''}`:'';
-  return `Bonjour LubuMarket,\nVoici ma commande ${order.orderNumber}.\n\n${lines}\n\nSous-total: ${fc(order.subtotalFc)}\nLivraison: ${fc(order.deliveryFeeFc)}\n${order.promoCode?`Promo ${order.promoCode}: −${fc(order.discountFc)}\n`:''}TOTAL: ${fc(order.totalFc)}\nAcompte: ${fc(order.depositFc)}${order.paymentNumber?`\nPaiement ${order.paymentProvider}: ${order.paymentNumber}`:''}\n\nMode: ${order.deliveryType==='livraison'?'Livraison':order.deliveryType==='campus'?'Drop Campus':'Retrait'}${order.deliveryDate?`\nCréneau: ${order.deliveryDate} ${order.slotLabel}`:''}${order.areaName?`\nQuartier / lieu: ${order.areaName}`:''}${order.address?`\nAdresse: ${order.address}\nRepère: ${order.landmark||'—'}`:''}${order.mapUrl?`\nPosition: ${order.mapUrl}`:''}${gift}${note?`\n\nNote : ${note}`:''}\n\nCode de livraison: ${order.deliveryCode||'—'}\nStatut: Nouvelle`;
+  return `Bonjour LubuMarket,\nVoici ma commande ${order.orderNumber}.\n\n${lines}\n\nSous-total: ${dualMoney(order.subtotalFc)}\nLivraison: ${dualMoney(order.deliveryFeeFc)}\n${order.promoCode?`Promo ${order.promoCode}: −${dualMoney(order.discountFc)}\n`:''}TOTAL: ${dualMoney(order.totalFc)}\nAcompte: ${dualMoney(order.depositFc)}${order.paymentNumber?`\nPaiement ${order.paymentProvider}: ${order.paymentNumber}`:''}\n\nMode: ${order.deliveryType==='livraison'?'Livraison':order.deliveryType==='campus'?'Drop Campus':'Retrait'}${order.deliveryDate?`\nCréneau: ${order.deliveryDate} ${order.slotLabel}`:''}${order.areaName?`\nQuartier / lieu: ${order.areaName}`:''}${order.address?`\nAdresse: ${order.address}\nRepère: ${order.landmark||'—'}`:''}${order.mapUrl?`\nPosition: ${order.mapUrl}`:''}${gift}${note?`\n\nNote : ${note}`:''}\n\nCode de livraison: ${order.deliveryCode||'—'}\nStatut: Nouvelle`;
 }
 function submitGuestCheckout(event){
   if(!hasNetwork()){showOperationError('Commande WhatsApp','Une connexion est nécessaire pour ouvrir WhatsApp. Votre panier reste enregistré sur cet appareil.');return}
@@ -1453,7 +1495,7 @@ function submitGuestCheckout(event){
   const gift=fd.has('isGift')?{name:String(fd.get('giftName')||'').trim(),phone:String(fd.get('giftPhone')||'').trim(),area:shop.neighborhoods.find(item=>item.id===fd.get('giftArea'))?.name||'',message:String(fd.get('giftMessage')||'').trim()}:null;
   if(gift&&(!gift.name||!gift.phone||!gift.area)){showOperationError('Validation du cadeau','Indiquez le nom, le téléphone et le quartier du destinataire.');return}
   const mode=deliveryType==='livraison'?'Livraison':deliveryType==='campus'?'Drop Campus':'Retrait gratuit';
-  const message=`Bonjour LubuMarket,\nJe souhaite passer cette commande sans compte (aucune réservation de stock ni de créneau).\n\n${items.map(item=>`• ${item.name} × ${item.qty} : ${fc(item.unitFc*item.qty)}`).join('\n')}\n\nSous-total : ${fc(subtotal)}\nLivraison : ${fc(deliveryFee)}\nTOTAL : ${fc(total)}\n\nMode : ${mode}${area?`\nQuartier : ${area.name}`:''}${fd.get('address')?`\nAdresse : ${String(fd.get('address')).trim()}`:''}${fd.get('landmark')?`\nPoint de repère : ${String(fd.get('landmark')).trim()}`:''}${mapUrl?`\nPosition : ${mapUrl}`:''}${date?`\nJour souhaité : ${date}`:''}${slot?`\nCréneau souhaité : ${slot.start}–${slot.end} (à confirmer)`:''}${deliveryType==='campus'?`\nLieu du Drop Campus : ${shop.dropCampus.location}`:''}\nMon téléphone : ${phone}${gift?`\n\nCadeau pour ${gift.name} · ${gift.phone} · ${gift.area}${gift.message?`\nMessage : ${gift.message}`:''}`:''}${cartOrderNote?`\n\nNote : ${cartOrderNote}`:''}\n\nSans compte, la boutique confirme la disponibilité sur WhatsApp. Connectez-vous pour suivre votre commande.`;
+  const message=`Bonjour LubuMarket,\nJe souhaite passer cette commande sans compte (aucune réservation de stock ni de créneau).\n\n${items.map(item=>`• ${item.name} × ${item.qty} : ${dualMoney(item.unitFc*item.qty)}`).join('\n')}\n\nSous-total : ${dualMoney(subtotal)}\nLivraison : ${dualMoney(deliveryFee)}\nTOTAL : ${dualMoney(total)}\n\nMode : ${mode}${area?`\nQuartier : ${area.name}`:''}${fd.get('address')?`\nAdresse : ${String(fd.get('address')).trim()}`:''}${fd.get('landmark')?`\nPoint de repère : ${String(fd.get('landmark')).trim()}`:''}${mapUrl?`\nPosition : ${mapUrl}`:''}${date?`\nJour souhaité : ${date}`:''}${slot?`\nCréneau souhaité : ${slot.start}–${slot.end} (à confirmer)`:''}${deliveryType==='campus'?`\nLieu du Drop Campus : ${shop.dropCampus.location}`:''}\nMon téléphone : ${phone}${gift?`\n\nCadeau pour ${gift.name} · ${gift.phone} · ${gift.area}${gift.message?`\nMessage : ${gift.message}`:''}`:''}${cartOrderNote?`\n\nNote : ${cartOrderNote}`:''}\n\nSans compte, la boutique confirme la disponibilité sur WhatsApp. Connectez-vous pour suivre votre commande.`;
   if(!WA){showOperationError('Commande WhatsApp','Le numéro WhatsApp de la boutique n’est pas configuré.');return}
   const link=`https://wa.me/${WA}?text=${encodeURIComponent(message)}`;
   window.open(link,'_blank','noopener,noreferrer');
@@ -1539,13 +1581,13 @@ async function submitCheckout(event){
 
 function detail(id){
   const p=P.find(x=>x.id===id);if(!p)return;
-  const sh=`https://wa.me/?text=${encodeURIComponent(p.name+' – '+fc(p.fc)+' '+location.origin)}`;
+  const sh=`https://wa.me/?text=${encodeURIComponent(p.name+' – '+dualMoney(p.fc)+' '+location.origin)}`;
   const images=p.imgs||[],variants=variantEntries(p),specs=Object.entries(p.specs||{}).filter(([,value])=>String(value).trim()),available=availableQuantity(p.id),selected=variants.find(item=>availableQuantity(p.id,item.id)>0)||variants[0],selectedId=selected?.id||'',stock=selected?availableQuantity(p.id,selected.id):available;
   const etas=[...new Set((shop.neighborhoods||[]).map(item=>String(item.eta||'').trim()).filter(Boolean))],deliveryEta=etas.length?`Délai de livraison estimé : ${etas.join(' · ')} selon le quartier.`:'Délai de livraison estimé à confirmer selon le quartier.';
   const stockLabel=quantity=>quantity<1?'Épuisé':quantity<=5?`Plus que ${quantity} en stock`:`${quantity} en stock`;
   const highlights=Array.isArray(p.highlights)?p.highlights.slice(0,3):[];
   const similar=P.filter(item=>item.id!==p.id&&item.published!==false&&item.cat===p.cat).slice(0,4);
-  const similarMarkup=similar.length?`<h3>Articles similaires</h3><div class="similar-products">${similar.map(item=>`<button class="similar-product" type="button" data-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><span class="mu">${fc(item.fc)}</span></button>`).join('')}</div>`:'';
+  const similarMarkup=similar.length?`<h3>Articles similaires</h3><div class="similar-products">${similar.map(item=>`<button class="similar-product" type="button" data-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><span class="mu">${dualMoney(item.fc)}</span></button>`).join('')}</div>`:'';
   const seller=p.vendorName||p.seller||'LubuMarket';
   const questionMessage=`Bonjour LubuMarket, j’ai une question sur l’article « ${p.name} », vendu par ${seller}.`;
   const questionLink=WA?`https://wa.me/${WA}?text=${encodeURIComponent(questionMessage)}`:'';
@@ -1555,7 +1597,7 @@ function detail(id){
   const questionsMarkup=`<section aria-labelledby="product-questions-title"><h3 id="product-questions-title">Questions et réponses</h3><div class="question-list" id="product-questions" data-product-id="${esc(p.id)}">Chargement des questions…</div>${U?`<form class="question-form" id="product-question-form" data-product-id="${esc(p.id)}"><label for="product-question">Poser une question</label><textarea id="product-question" name="question" maxlength="500" required placeholder="Écrivez votre question. Les numéros de téléphone ne sont pas autorisés."></textarea><p class="mu">Ne partagez pas de numéro de téléphone dans votre question.</p><button class="mini" type="submit">Envoyer la question</button><p class="account-status" id="question-status" role="status" aria-live="polite"></p></form>`:'<button class="mini" type="button" data-login>Connectez-vous pour poser une question</button>'}</section>`;
   const extras=[...(highlights.length?[`<h3>Points forts</h3><ul>${highlights.map(value=>`<li>${esc(value)}</li>`).join('')}</ul>`]:[]),...(p.packageContents?[`<p><strong>Contenu du colis :</strong> ${esc(p.packageContents)}</p>`]:[]),...(p.warranty?[`<p><strong>Garantie :</strong> ${esc(p.warranty)}</p>`]:[]),`<p class="mu"><strong>Vendu par :</strong> ${esc(seller)}</p>`, `<p class="mu">${deliveryEta}</p>`,similarMarkup,questionsMarkup].join('');
   const stockAlertMarkup=stock<1?`<button class="mini" type="button" data-stock-alert="${esc(p.id)}">${stockAlerts.some(item=>item.id===p.id)?'Désactiver l’alerte':'Me prévenir au retour en stock'}</button><p class="account-status" id="stock-alert-status" role="status" aria-live="polite"></p>`:'';
-  ov(`<section class="sheet product-sheet" role="dialog" aria-modal="true" aria-labelledby="product-title"><button class="x" type="button" data-close aria-label="Fermer">✕</button>${gallery}<div class="pd"><span class="b">${esc(p.etat||'Article')} · ${p.reserved?'Réservé':stockLabel(stock)}</span><h2 id="product-title">${esc(p.name)}</h2><div class="pr" style="font-size:22px">${fc(p.promoFc&&p.promoEndsAt>Date.now()?p.promoFc:p.fc)}</div>${p.usd?`<div class="mu">≈ ${esc(p.usd)} $</div>`:''}<p>${esc(p.desc||'Contactez la boutique pour en savoir plus sur cet article.')}</p>${variantControl}<p class="product-stock" id="product-stock-status">${p.reserved?'Réservé':stockLabel(stock)}</p>${stockAlertMarkup}${characteristics}${extras}${questionLink?`<a class="btn wa" href="${questionLink}" target="_blank" rel="noopener">Poser une question sur cet article</a>`:'<p class="mu">Le numéro WhatsApp de la boutique n’est pas configuré.</p>'}<a class="btn o" href="${sh}" target="_blank" rel="noopener">Partager cet article</a><div class="product-action-bar"><button class="btn" type="button" data-add="${esc(p.id)}"${stock<1?' disabled':''}>${variants.length?'Ajouter cette variante':'Ajouter au panier'}</button><button class="btn wa" type="button" data-direct="${esc(p.id)}"${stock<1?' disabled':''}>Commander direct</button></div></div></section>`);
+  ov(`<section class="sheet product-sheet" role="dialog" aria-modal="true" aria-labelledby="product-title"><button class="x" type="button" data-close aria-label="Fermer">✕</button>${gallery}<div class="pd"><span class="b">${esc(p.etat||'Article')} · ${p.reserved?'Réservé':stockLabel(stock)}</span><h2 id="product-title">${esc(p.name)}</h2><div class="pr" style="font-size:22px">${dualMoney(p.promoFc&&p.promoEndsAt>Date.now()?p.promoFc:p.fc)}</div><p>${esc(p.desc||'Contactez la boutique pour en savoir plus sur cet article.')}</p>${variantControl}<p class="product-stock" id="product-stock-status">${p.reserved?'Réservé':stockLabel(stock)}</p>${stockAlertMarkup}${characteristics}${extras}${questionLink?`<a class="btn wa" href="${questionLink}" target="_blank" rel="noopener">Poser une question sur cet article</a>`:'<p class="mu">Le numéro WhatsApp de la boutique n’est pas configuré.</p>'}<a class="btn o" href="${sh}" target="_blank" rel="noopener">Partager cet article</a><div class="product-action-bar"><button class="btn" type="button" data-add="${esc(p.id)}"${stock<1?' disabled':''}>${variants.length?'Ajouter cette variante':'Ajouter au panier'}</button><button class="btn wa" type="button" data-direct="${esc(p.id)}"${stock<1?' disabled':''}>Commander direct</button></div></div></section>`);
   loadProductQuestions(p.id);
   $('#ov').classList.add('product-mode');
   const galleryElement=$('#product-gallery');
@@ -1598,7 +1640,7 @@ function productEditorMarkup(product){
 <label for="p-name">Nom de l’article</label><input id="p-name" name="name" maxlength="100" value="${esc(product?.name||'')}" required>
 <label for="p-cat">Catégorie</label><select id="p-cat" name="cat">${CATS.map(category=>`<option${product?.cat===category?' selected':''}>${esc(category)}</option>`).join('')}</select>
 <label for="p-fc">Prix en FC</label><input id="p-fc" name="fc" type="number" min="0" step="1" value="${esc(product?.fc??'')}" required>
-<label for="p-usd">Prix indicatif en USD</label><input id="p-usd" name="usd" type="number" min="0" step="0.01" value="${esc(product?.usd||'')}">
+<label for="p-usd">Équivalent indicatif calculé depuis le prix en FC</label><input id="p-usd" name="usd" type="number" min="0" step="0.01" value="${esc(product?.usd||'')}" readonly>
 <label for="p-etat">État</label><select id="p-etat" name="etat">${['Neuf','Très bon','Bon'].map(state=>`<option${product?.etat===state?' selected':''}>${state}</option>`).join('')}</select>
 <label for="p-qty">Quantité en stock</label><input id="p-qty" name="qty" type="number" min="0" step="1" value="${esc(product?.qty??1)}" required>
 <label for="p-ph">Photo(s)</label><input id="p-ph" name="ph" type="file" accept="image/*" multiple><p class="mu">${product?.imgs?.length?`${product.imgs.length} photo(s) conservée(s) si aucune nouvelle photo n’est choisie.`:'Choisissez jusqu’à 3 photos.'}</p>
@@ -1651,15 +1693,23 @@ function admin(tab='dashboard',editId=''){
   $('#ov').classList.add('admin-mode');$('#ov .admin-dashboard').dataset.tab=tab;
   const settingsForm=$('#shop-settings-form');
   if(settingsForm){
+    const rateInput=settingsForm.elements.usdRate,neighborhoodInput=settingsForm.elements.neighborhoods,rateLabel=settingsForm.querySelector('label[for="usd-rate"]');
+    rateLabel?.insertAdjacentHTML('beforebegin','<label for="usd-rate-mode">Source du taux USD/CDF</label><select id="usd-rate-mode" name="usdRateMode"><option value="automatic">API quotidienne (ExchangeRate-API)</option><option value="manual">Taux manuel de la boutique</option></select>');
+    rateInput?.insertAdjacentHTML('afterend','<button class="mini" type="button" data-rate-refresh>Actualiser le taux maintenant</button><p class="mu" id="exchange-rate-status" name="exchangeRateStatus" role="status" aria-live="polite"></p><p class="mu">Les prix de vente restent en FC. L’équivalent en USD est indicatif, calculé avec le taux actualisé de l’API ou votre taux manuel.</p>');
+    neighborhoodInput?.insertAdjacentHTML('afterend','<p class="mu">Tarifs suggérés : taxi aller-retour + 1 000 FC pour l’accès aux avenues; ajustez-les selon vos coûts réels.</p>');
     const openingRows=WEEKDAYS.map((day,index)=>`<div class="admin-row"><label class="toggle-line"><input name="opening-${index}-enabled" type="checkbox"> ${day}</label><div class="order-form-grid"><div><label for="opening-${index}-open">Ouverture</label><input id="opening-${index}-open" name="opening-${index}-open" type="time"></div><div><label for="opening-${index}-close">Fermeture</label><input id="opening-${index}-close" name="opening-${index}-close" type="time"></div></div></div>`).join('');
     settingsForm.insertAdjacentHTML('beforeend',`<section class="admin-section" data-settings-extension><h2>Horaires d’ouverture</h2><p class="mu">Heure de Lubumbashi (Africa/Kinshasa). Les commandes restent possibles en dehors de ces horaires.</p>${openingRows}<p>État manuel : ${shop.storeClosed?'Boutique fermée':'Ouverture selon les horaires'}</p><button class="mini" type="button" data-store-toggle>${shop.storeClosed?'Ouvrir la boutique':'Fermer la boutique'}</button></section><section class="admin-section"><h2>Conditions, retours et confidentialité</h2><label for="policy-conditions">Conditions</label><textarea id="policy-conditions" name="policy-conditions" rows="4" maxlength="12000">${esc(shop.policies?.conditions||POLICY_DEFAULTS.conditions)}</textarea><label for="policy-returns">Retours</label><textarea id="policy-returns" name="policy-returns" rows="4" maxlength="12000">${esc(shop.policies?.returns||POLICY_DEFAULTS.returns)}</textarea><label for="policy-privacy">Confidentialité</label><textarea id="policy-privacy" name="policy-privacy" rows="4" maxlength="12000">${esc(shop.policies?.privacy||POLICY_DEFAULTS.privacy)}</textarea><button class="btn" type="button" data-export-data>Exporter les données</button><p class="mu" id="export-status" role="status" aria-live="polite"></p></section>`);
   }
   const announcementForm=$('#announcement-form');if(announcementForm)announcementForm.insertAdjacentHTML('afterbegin','<label for="announcement-image">URL de l’image (facultatif)</label><input id="announcement-image" name="imageUrl" type="url"><label for="announcement-target-type">Type de cible</label><select id="announcement-target-type" name="targetType"><option value="">Aucun bouton</option><option value="product">Article</option><option value="category">Catégorie</option><option value="promo">Code promo</option></select><label for="announcement-target">Cible</label><input id="announcement-target" name="target"><label for="announcement-button">Texte du bouton</label><input id="announcement-button" name="buttonLabel"><label for="announcement-start">Début</label><input id="announcement-start" name="startsAt" type="datetime-local"><label for="announcement-end">Fin</label><input id="announcement-end" name="endsAt" type="datetime-local">');
   $('#admin-product-search')?.addEventListener('input',renderAdminProductList);
   if($('#p-fc'))$('#p-fc').addEventListener('input',syncUsdPreview);
+  if(settingsForm){
+    const mode=settingsForm.elements.usdRateMode,rate=settingsForm.elements.usdRate;
+    if(mode)mode.onchange=()=>{rate.disabled=mode.value!=='manual';if(mode.value==='manual'&&!rate.value)rate.value=FX.rate||''};
+  }
   if($('#p-cat'))$('#p-cat').onchange=()=>{const suggestions={'Téléphones':'Marque|…\nModèle|…\nStockage|…\nÉtat de la batterie|…','Ordinateurs':'Marque|…\nProcesseur|…\nMémoire|…\nStockage|…','Accessoires':'Type|…\nCompatibilité|…\nCouleur|…','Vêtements':'Taille|…\nCouleur|…\nMatière|…','Maison':'Matière|…\nDimensions|…\nCouleur|…'};$('#p-specs').placeholder=suggestions[$('#p-cat').value]||'Marque|…\nCouleur|…\nMatière|…'};
   if($('#order-filter-status')){$('#order-filter-status').onchange=renderAdminOrders;$('#order-filter-area').onchange=renderAdminOrders;$('#order-filter-slot').onchange=renderAdminOrders}
-  if($('#f')){const form=$('#f');form.elements.seller.value=form.elements.seller.value||'LubuMarket';if(FX.rate>0)syncUsdPreview()}
+  if($('#f')){const form=$('#f');form.elements.seller.value=form.elements.seller.value||'LubuMarket';syncUsdPreview()}
   renderAdminProductList();renderAdminSettings();renderAdminOrders();renderAdminCarts();renderPromoAdminList();renderAdminAnnouncements();renderDeliveryOrders();
   if(tab==='products'||tab==='stocks')ensureInventoryDocs();
 }
@@ -1764,7 +1814,7 @@ document.addEventListener('click',async e=>{
     if(t.id==='adm'){admin();return}
     if(t.id==='me'){setView('account');return}
     if(!isOwner)return;
-    if('rateRefresh' in d){await loadExchangeRate();return}
+    if('rateRefresh' in d){await loadExchangeRate(true);return}
     if('cancelEdit' in d){admin('products');return}
     if(d.edit){admin('products',d.edit);return}
     if(d.duplicate){const product=P.find(item=>item.id===d.duplicate);if(product){const copy={...product,name:`${product.name} (copie)`,vendorId:product.vendorId||U.uid,vendorName:product.vendorName||product.seller||'LubuMarket',date:Date.now(),updatedAt:Date.now(),published:false};delete copy.id;const productRef=doc(collection(db,'products')),batch=writeBatch(db);batch.set(productRef,copy);inventoryRecordsFor({...copy,id:productRef.id}).forEach(record=>batch.set(doc(db,'inventory',record.id),{...record,reservedQty:0,holds:{}}));await batch.commit();admin('products')}return}
@@ -1868,8 +1918,8 @@ document.addEventListener('submit',async e=>{
       if(!slots.length)throw new Error('Configurez au moins un créneau de livraison.');
       if(slots.some(item=>!item.id||!/^([01]\d|2[0-3]):[0-5]\d$/.test(item.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(item.end)||!Number.isInteger(item.max)||item.max<1||!/^([01]\d|2[0-3]):[0-5]\d$/.test(item.cutoff||''))||new Set(slots.map(item=>item.id)).size!==slots.length)throw new Error('Créneau invalide. Format : identifiant|HH:MM|HH:MM|capacité|heure limite.');
       const depositPercent=Number(fd.get('depositPercent'));if(!Number.isInteger(depositPercent)||depositPercent<0||depositPercent>100)throw new Error('Le pourcentage d’acompte doit être entre 0 et 100.');
-      const usdRate=Number(fd.get('usdRate')),lowStockThreshold=Number(fd.get('lowStockThreshold'));
-      if(!Number.isFinite(usdRate)||usdRate<0||!Number.isInteger(lowStockThreshold)||lowStockThreshold<0)throw new Error('Le taux USD/FC et le seuil de stock doivent être valides.');
+      const usdRateMode=String(fd.get('usdRateMode')||'automatic'),usdRate=usdRateMode==='manual'?Number(fd.get('usdRate')):Number(shop.usdRate||0),lowStockThreshold=Number(fd.get('lowStockThreshold'));
+      if(!['automatic','manual'].includes(usdRateMode)||(usdRateMode==='manual'&&(!Number.isFinite(usdRate)||usdRate<=0))||!Number.isInteger(lowStockThreshold)||lowStockThreshold<0)throw new Error('Le taux USD/FC manuel et le seuil de stock doivent être valides.');
       const pickupPoints=settingLines(String(fd.get('pickupPoints')||'')).map(([name,...address])=>({id:String(name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9_-]+/g,'-').replace(/^-|-$/g,''),name:String(name||'').trim(),address:address.join('|').trim()})).filter(item=>item.name||item.address);
       if(pickupPoints.some(item=>!item.id||!item.address)||new Set(pickupPoints.map(item=>item.id)).size!==pickupPoints.length)throw new Error('Chaque point de retrait doit avoir un nom et une adresse uniques.');
       const campusHours=String(fd.get('campusHours')||'').trim(),dropCampus={location:String(fd.get('campusLocation')||'').trim(),university:String(fd.get('campusUniversity')||'').trim(),date:String(fd.get('campusDate')||''),hours:campusHours,freeDelivery:fd.has('campusFreeDelivery')};
@@ -1884,7 +1934,7 @@ document.addEventListener('submit',async e=>{
       button.disabled=true;button.textContent='Enregistrement…';status.textContent='';
       const paymentNumbers={airtel:String(fd.get('airtel')||'').replace(/\D/g,''),mpesa:String(fd.get('mpesa')||'').replace(/\D/g,''),orange:String(fd.get('orange')||'').replace(/\D/g,'')};
       const slotMaxima=Object.fromEntries(slots.map(item=>[item.id,item.max]));
-      const shopData={whatsapp:String(fd.get('whatsapp')||'').replace(/\D/g,''),pickupPoint:pickupPoints[0]?.address||'',slots,slotMaxima,depositPercent,usdRate,usdRateUpdatedAt:Date.now(),lowStockThreshold,dropCampus,orderInstructions:String(fd.get('orderInstructions')||'').trim(),openingHours,storeClosed:!!shop.storeClosed,policies};
+      const shopData={whatsapp:String(fd.get('whatsapp')||'').replace(/\D/g,''),pickupPoint:pickupPoints[0]?.address||'',slots,slotMaxima,depositPercent,usdRate,usdRateMode,usdRateSource:usdRateMode==='manual'?'manual':shop.usdRateSource||'ExchangeRate-API',usdRateUpdatedAt:usdRateMode==='manual'?Date.now():Number(shop.usdRateUpdatedAt||0),usdRateNextUpdate:usdRateMode==='manual'?0:Number(shop.usdRateNextUpdate||0),lowStockThreshold,dropCampus,orderInstructions:String(fd.get('orderInstructions')||'').trim(),openingHours,storeClosed:!!shop.storeClosed,policies};
       const replaceCollection=async(name,records)=>{
         const existing=await getDocs(collection(db,name)),wanted=new Set(records.map(item=>item.id));
         for(let start=0;start<Math.max(existing.size,records.length);start+=400){
@@ -1896,7 +1946,7 @@ document.addEventListener('submit',async e=>{
       };
       const publicShopUpdate={...shopData,neighborhoods:deleteField(),paymentNumbers:deleteField(),courierCosts:deleteField(),courierCost:deleteField()};
       await Promise.all([replaceCollection('zones',neighborhoods.map(({courierCost,...zone})=>zone)),replaceCollection('slots',slots),replaceCollection('pickupPoints',pickupPoints),setDoc(doc(db,'settings','shop'),publicShopUpdate,{merge:true}),setDoc(doc(db,'settings','deliveryPrivate'),{courierCosts},{merge:true}),setDoc(doc(db,'settings','paymentPrivate'),{paymentNumbers},{merge:true})]);
-      shop={...shop,...shopData};privateDelivery={...privateDelivery,courierCosts};paymentPrivate={...paymentPrivate,paymentNumbers};WA=shopData.whatsapp;FX.rate=usdRate;FX.fresh=usdRate>0;
+      shop={...shop,...shopData};privateDelivery={...privateDelivery,courierCosts};paymentPrivate={...paymentPrivate,paymentNumbers};WA=shopData.whatsapp;FX.rate=usdRate;FX.updatedAt=shopData.usdRateUpdatedAt;FX.nextUpdate=shopData.usdRateNextUpdate;
       renderStoreBanner();
       status.textContent='Paramètres enregistrés. Le gérant vérifie manuellement les paiements.';
     }catch(error){console.error('Impossible d’enregistrer les paramètres de livraison.',error);status.textContent=error.message||'Enregistrement impossible. Vérifiez votre connexion.'}
