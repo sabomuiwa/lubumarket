@@ -215,7 +215,7 @@ service cloud.firestore {
     }
 
     match /products/{productId} {
-      allow read: if signedIn();
+      allow read: if owner() || resource.data.published == true;
       allow create, update, delete: if owner();
     }
 
@@ -291,7 +291,7 @@ service cloud.firestore {
     }
 
     match /wishlistShares/{shareId} {
-      allow get: if resource.data.active == true || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow get: if signedIn() && (resource.data.active == true || resource.data.ownerUid == request.auth.uid);
       allow list: if false;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['ownerUid', 'active', 'products', 'updatedAt'])
@@ -312,7 +312,8 @@ service cloud.firestore {
     }
 
     match /settings/shop {
-      allow read: if signedIn();
+      allow read: if owner()
+        || !resource.data.keys().hasAny(['paymentNumbers', 'courierCosts', 'courierCost', 'neighborhoods']);
       allow write: if owner();
     }
 
@@ -320,32 +321,37 @@ service cloud.firestore {
       allow read, write: if owner();
     }
 
+    match /settings/paymentPrivate {
+      allow read: if signedIn();
+      allow write: if owner();
+    }
+
     match /settings/{settingId} {
       allow read, write: if false;
     }
 
     match /zones/{zoneId} {
-      allow read: if signedIn();
+      allow read: if owner() || !resource.data.keys().hasAny(['courierCost']);
       allow create, update, delete: if owner();
     }
 
     match /slots/{slotId} {
-      allow read: if signedIn();
+      allow read: if true;
       allow create, update, delete: if owner();
     }
 
     match /pickupPoints/{pickupPointId} {
-      allow read: if signedIn();
+      allow read: if true;
       allow create, update, delete: if owner();
     }
 
     match /announcements/{announcementId} {
-      allow read: if signedIn();
+      allow read: if true;
       allow create, update, delete: if owner();
     }
 
     match /productQuestions/{questionId} {
-      allow read: if signedIn();
+      allow read: if true;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['productId', 'uid', 'question', 'createdAt'])
         && request.resource.data.productId is string
